@@ -14,9 +14,9 @@ async function scry(path, body) {
     r = await fetch(path.startsWith('http') ? path : SCRY + path, body
       ? { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) }
       : { headers: { Accept: 'application/json' } });
-  } catch (e) { throw new Error('Connessione a Scryfall non riuscita.'); }
+  } catch (e) { throw new Error('Connessione a Scryfall non riuscita (' + (e && e.message || 'rete') + '). Controlla la connessione o riprova tra poco.'); }
   if (r.status === 404) return { data: [], not_found: [] };
-  if (!r.ok) throw new Error('Scryfall: errore ' + r.status);
+  if (!r.ok) throw new Error('Scryfall: errore ' + r.status + (r.status === 429 ? ' (troppe richieste, riprova tra un minuto)' : r.status >= 500 ? ' (servizio Scryfall in difficolt\u00e0)' : ''));
   return r.json();
 }
 
