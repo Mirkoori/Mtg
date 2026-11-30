@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#070605">
+<title>Investi</title>
+<style>
+  :root { --bg:#f5f4f0; --card:#ffffff; --ink:#1d1d1b; --muted:#6b6a64; --line:#e3e1d9; --accent:#1f5f4a; --accent-ink:#ffffff; --warn:#a15c00; --bad:#b3261e; --ok:#1f7a4d; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161715; --card:#1f201e; --ink:#ecebe6; --muted:#9b9a93; --line:#33342f; --accent:#4fb08c; --accent-ink:#0d1f18; --warn:#e0a24a; --bad:#f2837b; --ok:#6cd09c; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:14px 12px 90px; }
+  h1 { font-size:21px; margin:0 0 10px; } h2 { font-size:16px; margin:0 0 8px; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:12px; }
+  select, input[type=number] { padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); font:inherit; font-size:16px; }
+  input[type=number] { width:90px; }
+  button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:var(--accent-ink); cursor:pointer; font-weight:600; }
+  button.secondary { background:transparent; color:var(--accent); } button:disabled { opacity:.5; }
+  label.f { display:flex; flex-direction:column; gap:3px; font-size:12.5px; color:var(--muted); }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-top:8px; }
+  .msg { color:var(--muted); font-size:13.5px; } .err { color:var(--bad); }
+  .disc { border-left:4px solid var(--warn); }
+  .iv { display:grid; grid-template-columns:70px 1fr; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); }
+  .iv img { width:70px; border-radius:5px; background:var(--line); min-height:96px; display:block; }
+  .iv .nm { font-weight:700; line-height:1.25; } .iv .sub { font-size:12.5px; color:var(--muted); }
+  .sc { display:flex; align-items:center; gap:8px; margin:4px 0; }
+  .bar { flex:1; height:8px; border-radius:4px; background:var(--line); overflow:hidden; max-width:200px; } .bar i { display:block; height:100%; background:var(--accent); }
+  .tags { display:flex; flex-wrap:wrap; gap:5px; margin:5px 0; }
+  .tag { font-size:12px; padding:2px 8px; border-radius:10px; border:1px solid var(--line); color:var(--muted); }
+  .tag.g { color:var(--ok); border-color:var(--ok); } .tag.b { color:var(--bad); border-color:var(--bad); } .tag.w { color:var(--warn); border-color:var(--warn); }
+  .news li { margin:4px 0; font-size:14px; } .up { color:var(--ok); font-weight:700; } .dn { color:var(--bad); font-weight:700; }
+  #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#222; color:#fff; padding:9px 16px; border-radius:20px; font-size:14px; z-index:30; }
+</style>
+<link rel="stylesheet" href="theme.css?v=5">
+</head>
+<body>
+<main>
+  <h1>Investi: carte da tenere d'occhio</h1>
+  <div class="panel disc msg"><b>Non è un consiglio finanziario.</b> L'app mette in ordine le carte recenti secondo alcuni segnali (uso in Commander, formati, poche ristampe, prezzo, età). Le carte possono anche perdere valore e le ristampe possono farlo crollare. Controlla sempre lo storico prezzi su Cardmarket o MTGGoldfish prima di comprare.</div>
+  <section class="panel">
+    <h2>Cerca candidati</h2>
+    <div class="row" style="margin-top:0">
+      <label class="f">Uscite degli ultimi<select id="fAge"><option value="12">12 mesi</option><option value="24" selected>24 mesi</option><option value="36">36 mesi</option><option value="60">5 anni</option></select></label>
+      <label class="f">Formato<select id="fFmt"><option value="any">Commander, Pioneer o Modern</option><option value="commander">Commander</option><option value="pioneer">Pioneer</option><option value="modern">Modern</option></select></label>
+      <label class="f">Prezzo da (€)<input type="number" id="fMin" value="1.5" min="0.5" step="0.5"></label>
+      <label class="f">Prezzo fino a (€)<input type="number" id="fMax" value="40" min="2" step="1"></label>
+      <button id="btnGo">Analizza</button>
+    </div>
+    <div class="msg" id="stat" style="margin-top:8px"></div>
+  </section>
+  <section class="panel news">
+    <h2>Eventi che possono muovere i prezzi</h2>
+    <ul id="news" style="margin:0;padding-left:18px"></ul>
+    <div class="msg">Aggiornato al 30/11/2026 da ricerche fatte insieme a te. Le notizie non vengono lette in automatico: dimmi quando c'è qualcosa di nuovo e le aggiorno.</div>
+  </section>
+  <section class="panel" id="watchBox" hidden>
+    <h2>Le mie osservate</h2>
+    <div class="row" style="margin-top:0"><button class="secondary" id="btnWatchRef">Aggiorna prezzi</button><span class="msg" id="watchStat"></span></div>
+    <div id="watch"></div>
+  </section>
+  <section class="panel">
+    <h2>Candidati</h2>
+    <div class="msg" id="hint">Imposta i filtri e premi Analizza. Ci vuole circa mezzo minuto.</div>
+    <div id="list"></div>
+  </section>
+</main>
+<div id="toast" hidden></div>
+<script src="nav.js?v=6"></script>
+<script src="sync.js?v=9"></script>
+<script src="scry.js?v=9"></script>
+<script src="investi.js?v=1"></script>
+<script src="zoom.js?v=2"></script>
+</body>
+</html>
