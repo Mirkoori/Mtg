@@ -16,6 +16,14 @@ const NEWS = [
 ];
 $('news').innerHTML = NEWS.map(n => '<li>' + esc(n.t) + ' <a href="' + esc(n.u) + '" target="_blank" rel="noopener">' + esc(n.s) + '</a></li>').join('');
 
+// ---------- dati automatici (aggiornati ogni giorno da GitHub)
+const C = window.Capacitor, BASE = C && C.isNativePlatform && C.isNativePlatform() ? 'https://mirkoori.github.io/Mtg/' : '';
+let HIST = {};
+async function loadData() {
+  try { const r = await fetch(BASE + 'data/prezzi.json?t=' + Math.floor(Date.now() / 3600000)); if (r.ok) { const j = await r.json(); HIST = j.cards || {}; $('histInfo').textContent = 'Storico prezzi: ' + Object.keys(HIST).length + ' carte, aggiornato il ' + new Date(j.updated).toLocaleDateString('it-IT') + '.'; } } catch (e) {}
+  if (!Object.keys(HIST).length) $('histInfo').textContent = 'Storico prezzi non ancora disponibile: parte dalla prima esecuzione automatica.';
+  try { const r = await fetch(BASE + 'data/news.json?t=' + Math.floor(Date.now() / 3600000)); if (r.ok) { const j = await r.json(); if (j.items && j.items.length) $('newsAuto').innerHTML = '<b>Dal sito ufficiale</b><ul style="margin:4px 0;padding-left:18px">' + j.items.map(i => '<li>' + esc(i.t) + ' <span class="msg">' + esc(i.d) + '</span> <a href="' + esc(i.u) + '" target="_blank" rel="noopener">Apri</a></li>').join('') + '</ul>'; } } catch (e) {}
+}
 // ---------- punteggio
 const monthsSince = d => (Date.now() - new Date(d).getTime()) / (30.44 * 86400000);
 function baseScore(c, snap) {
@@ -29,11 +37,13 @@ function baseScore(c, snap) {
   if (eurp >= 1.5 && eurp <= 15) { s += 12; r.push(['', 'Prezzo ancora basso']); } else if (eurp > 15 && eurp <= 40) s += 6; else if (eurp > 40) r.push(['w', 'Prezzo già alto']);
   const m = monthsSince(c.released_at);
   if (m < 3) { s -= 8; r.push(['w', 'Appena uscita: prezzo gonfiato dall\'hype']); } else if (m <= 30) { s += m >= 6 && m <= 24 ? 10 : 6; r.push(['', 'Uscita ' + Math.round(m) + ' mesi fa']); } else s += 2;
-  const tr = trendOf(snap);
-  if (tr != null) { s += Math.max(-10, Math.min(10, Math.round(tr / 2))); r.push([tr >= 0 ? 'g' : 'b', 'Prezzo ' + (tr >= 0 ? '+' : '') + tr.toFixed(0) + '% da quando la seguo']); }
+  const tr = trendOf(snap, c.name);
+  if (tr != null) { s += Math.max(-10, Math.min(10, Math.round(tr / 2))); r.push([tr >= 0 ? 'g' : 'b', 'Prezzo ' + (tr >= 0 ? '+' : '') + tr.toFixed(0) + '% di recente']); }
   return { s, r };
 }
-function trendOf(snap) {
+function trendOf(snap, name) {
+  const h = HIST[name];
+  if (h && h.length >= 2) { const a = h[Math.max(0, h.findIndex(x => x[0] >= h[h.length - 1][0] - 30))], b = h[h.length - 1]; if (b[0] - a[0] >= 6 && a[1]) return (b[1] - a[1]) / a[1] * 100; }
   if (!snap || snap.length < 2) return null;
   const a = snap[0], b = snap[snap.length - 1];
   if (b[0] - a[0] < 6 * 86400000 || !a[1]) return null;
@@ -129,4 +139,4 @@ async function refreshW() {
   } catch (e) { $('watchStat').textContent = e.message; }
   $('btnWatchRef').disabled = false;
 }
-$('btnGo').onclick = analyze; $('btnWatchRef').onclick = refreshW; paintW();
+loadData(); $('btnGo').onclick = analyze; $('btnWatchRef').onclick = refreshW; paintW();
