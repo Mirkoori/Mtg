@@ -1,0 +1,26 @@
+name: Dati tornei
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 3 * * 1'
+permissions:
+  contents: write
+concurrency: dati-tornei
+jobs:
+  dati:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/tornei.js
+      - name: Salva i dati
+        run: |
+          git config user.name "myMTG bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet && echo "Nessun cambiamento" && exit 0
+          git commit -m "Dati tornei $(date -u +%F)"
+          git pull --rebase origin main
+          git push
