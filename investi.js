@@ -18,10 +18,11 @@ $('news').innerHTML = NEWS.map(n => '<li>' + esc(n.t) + ' <a href="' + esc(n.u) 
 
 // ---------- dati automatici (aggiornati ogni giorno da GitHub)
 const C = window.Capacitor, BASE = C && C.isNativePlatform && C.isNativePlatform() ? 'https://mirkoori.github.io/Mtg/' : '';
-let HIST = {};
+let HIST = {}, TOUR = null;
 async function loadData() {
   try { const r = await fetch(BASE + 'data/prezzi.json?t=' + Math.floor(Date.now() / 3600000)); if (r.ok) { const j = await r.json(); HIST = j.cards || {}; $('histInfo').textContent = 'Storico prezzi: ' + Object.keys(HIST).length + ' carte, aggiornato il ' + new Date(j.updated).toLocaleDateString('it-IT') + '.'; } } catch (e) {}
   if (!Object.keys(HIST).length) $('histInfo').textContent = 'Storico prezzi non ancora disponibile: parte dalla prima esecuzione automatica.';
+  try { const r = await fetch(BASE + 'data/tornei.json?t=' + Math.floor(Date.now() / 3600000)); if (r.ok) { TOUR = await r.json(); const k = Object.keys(TOUR.formats || {}).map(f => f + ' ' + TOUR.formats[f].decks + ' mazzi').join(', '); $('histInfo').textContent += ' Tornei (MTGTop8, ' + new Date(TOUR.updated).toLocaleDateString('it-IT') + '): ' + k + '.'; } } catch (e) {}
   try { const r = await fetch(BASE + 'data/news.json?t=' + Math.floor(Date.now() / 3600000)); if (r.ok) { const j = await r.json(); if (j.items && j.items.length) $('newsAuto').innerHTML = '<b>Dal sito ufficiale</b><ul style="margin:4px 0;padding-left:18px">' + j.items.map(i => '<li>' + esc(i.t) + ' <span class="msg">' + esc(i.d) + '</span> <a href="' + esc(i.u) + '" target="_blank" rel="noopener">Apri</a></li>').join('') + '</ul>'; } } catch (e) {}
 }
 // ---------- punteggio
@@ -30,6 +31,7 @@ function baseScore(c, snap) {
   const r = []; let s = 0;
   const rank = c.edhrec_rank;
   if (rank) { const p = Math.round(40 * (1 - Math.min(1, Math.log10(rank) / Math.log10(15000)))); s += p; if (p >= 12) r.push(['g', 'Commander: tra le più giocate (#' + rank + ')']); else if (p > 0) r.push(['', 'Commander: #' + rank]); }
+  if (TOUR) { let best = null; Object.keys(TOUR.formats).forEach(f => { const F = TOUR.formats[f], n = F.cards[c.name] || F.cards[(c.card_faces || []).map(x => x.name).join(' // ')]; if (n && F.decks) { const sh = n / F.decks; if (!best || sh > best.sh) best = { f, sh, n, d: F.decks }; } }); if (best) { const p = Math.min(24, Math.round(best.sh * 60)); s += p; r.push(['g', 'Nei mazzi migliori di ' + best.f[0].toUpperCase() + best.f.slice(1) + ': ' + best.n + ' su ' + best.d]); } }
   const lg = c.legalities || {};
   if (lg.pioneer === 'legal') { s += 8; r.push(['g', 'Legale in Pioneer (ritorno 2027)']); }
   if (lg.modern === 'legal') { s += 6; r.push(['', 'Legale in Modern']); }
