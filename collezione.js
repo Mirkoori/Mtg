@@ -379,7 +379,18 @@ $('btnClear').onclick = async () => {
     C.entries = entries;
     C.notFound = entries.filter(e => !C.cards[e.key]);
     afterLoad();
-    if (C.notFound.length) { say('loadMsg', 'Completo i dati delle carte rimaste\u2026'); try { await resolveCards(entries, () => {}); await idb.set('cards', C.cards); } catch (e) {} afterLoad(); }
+    if (C.notFound.length) {
+      const bn = document.createElement('div'); bn.style.cssText = 'position:sticky;top:0;z-index:20;background:#e0b34a;color:#1a1305;padding:8px 12px;font-size:14px;text-align:center'; document.body.prepend(bn);
+      bn.textContent = 'Scarico i dati di ' + C.notFound.length + ' carte da Scryfall\u2026 (solo la prima volta su questo dispositivo)';
+      let err = '';
+      try { await resolveCards(entries, (d, t) => { bn.textContent = 'Scarico i dati delle carte: ' + d + ' / ' + t; }); } catch (e) { err = e && e.message || 'errore di rete'; }
+      try { await idb.set('cards', C.cards); } catch (e) {}
+      afterLoad();
+      const left = entries.filter(e => !C.cards[e.key]).length;
+      if (err) { bn.style.background = '#b3261e'; bn.style.color = '#fff'; bn.innerHTML = 'Scryfall non risponde (' + err + '). Mancano i dati di ' + left + ' carte. <a href="" style="color:#fff;font-weight:700" onclick="location.reload();return false">Riprova</a>'; }
+      else if (left) { bn.textContent = left + ' carte non sono state riconosciute da Scryfall.'; setTimeout(() => bn.remove(), 8000); }
+      else bn.remove();
+    }
     enrichItalian();
   }
 })();
