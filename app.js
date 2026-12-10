@@ -400,3 +400,6 @@ $('btnAdd').onclick = async () => {
   const r = document.querySelector('input[name=mode][value=list]'); if (!r) return;
   r.checked = true; $('listText').value = t; setMode(); updateListInfo('Lista dal tuo mazzo: connettiti con il token e premi Anteprima.');
 })();
+
+// per la sezione Cardmarket: le carte selezionate nell'anteprima, in formato lista
+window.__cmPlanText = () => { try { return selected().map(i => i.qty + ' ' + i.name_en).join('\n'); } catch (e) { return ''; } };
