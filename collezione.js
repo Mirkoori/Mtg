@@ -268,7 +268,13 @@ function tileHtml(x, i) {
 }
 
 let view = [];
+function updateTypeCounts() {
+  const sel = $('fType'); if (!sel || !sel.options.length) return;
+  const cnt = {}; items().forEach(x => { const c = cardOf(x); if (F.set && c.set !== F.set) return; const t = typeCat(c); cnt[t] = (cnt[t] || 0) + x.qty; });
+  [...sel.options].forEach(o => { const t = TYPES.find(y => y[0] === o.value); if (t) o.textContent = t[3] + ' (' + (cnt[o.value] || 0) + ')'; });
+}
 function render() {
+  updateTypeCounts();
   if (!C.entries.length) return;
   const all = items();
   TOT = {}; all.forEach(x => { const id = cardOf(x).id; TOT[id] = (TOT[id] || 0) + x.qty; });
