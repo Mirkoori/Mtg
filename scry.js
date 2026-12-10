@@ -7,17 +7,21 @@ const LEGAL_KEYS = ['standard', 'pioneer', 'modern', 'legacy', 'vintage', 'paupe
 // ---------- Scryfall
 let lastReq = 0;
 async function scry(path, body) {
-  const gap = 110 - (Date.now() - lastReq); if (gap > 0) await sleep(gap);
-  lastReq = Date.now();
-  let r;
-  try {
-    r = await fetch(path.startsWith('http') ? path : SCRY + path, body
-      ? { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) }
-      : { headers: { Accept: 'application/json' } });
-  } catch (e) { throw new Error('Connessione a Scryfall non riuscita (' + (e && e.message || 'rete') + '). Controlla la connessione o riprova tra poco.'); }
-  if (r.status === 404) return { data: [], not_found: [] };
-  if (!r.ok) throw new Error('Scryfall: errore ' + r.status + (r.status === 429 ? ' (troppe richieste, riprova tra un minuto)' : r.status >= 500 ? ' (servizio Scryfall in difficolt\u00e0)' : ''));
-  return r.json();
+  const url = path.startsWith('http') ? path : SCRY + path;
+  const opt = body ? { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) } : { headers: { Accept: 'application/json' } };
+  let last = null;
+  for (let t = 0; t < 5; t++) {
+    const gap = 150 - (Date.now() - lastReq); if (gap > 0) await sleep(gap);
+    lastReq = Date.now();
+    let r;
+    try { r = await fetch(url, opt); }
+    catch (e) { last = new Error('Connessione a Scryfall non riuscita (' + (e && e.message || 'rete') + '). Controlla la connessione o riprova tra poco.'); await sleep(2000 * (t + 1)); continue; }
+    if (r.status === 404) return { data: [], not_found: [] };
+    if (r.status === 429 || r.status >= 500) { last = new Error('Scryfall: errore ' + r.status + (r.status === 429 ? ' (troppe richieste, riprova tra un minuto)' : ' (servizio Scryfall in difficolt\u00e0)')); await sleep(2500 * (t + 1)); continue; }
+    if (!r.ok) throw new Error('Scryfall: errore ' + r.status);
+    return r.json();
+  }
+  throw last || new Error('Scryfall non risponde');
 }
 
 function slim(c) {
