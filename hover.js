@@ -3,7 +3,8 @@
    Solo con il mouse (su telefono resta il tocco che apre la carta). */
 (function () {
   if (!window.matchMedia || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-  const SEL = '.tile img, .rtile img';
+  const SEL = '.tile, .rtile, .res img, .w img, .iv img, .it img, img.thumb';
+  const imgOf = el => el ? (el.tagName === 'IMG' ? el : el.querySelector('img')) : null;
   let box = null, cur = null;
   const big = s => String(s).replace('/small/', '/normal/').replace('/art_crop/', '/normal/').replace('/large/', '/normal/');
   function hide() { if (box) { box.remove(); box = null; } cur = null; }
@@ -15,8 +16,8 @@
     box.style.left = x + 'px'; box.style.top = y + 'px';
   }
   document.addEventListener('mouseover', ev => {
-    const img = ev.target.closest && ev.target.closest(SEL);
-    if (!img) { if (cur && !(ev.target.closest && ev.target.closest(SEL))) hide(); return; }
+    const hit = ev.target.closest && ev.target.closest(SEL), img = imgOf(hit);
+    if (!img) { if (cur) hide(); return; }
     if (img === cur || !img.src || document.getElementById('modal') && !document.getElementById('modal').hidden) return;
     hide(); cur = img;
     box = document.createElement('img'); box.alt = '';
@@ -26,7 +27,7 @@
     document.body.appendChild(box); place(ev);
   });
   document.addEventListener('mousemove', place);
-  document.addEventListener('mouseout', ev => { if (cur && ev.target === cur) hide(); });
+  document.addEventListener('mouseout', ev => { if (cur && !(ev.relatedTarget && ev.relatedTarget.closest && imgOf(ev.relatedTarget.closest(SEL)) === cur)) hide(); });
   document.addEventListener('click', hide, true);
   document.addEventListener('scroll', hide, true);
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape') hide(); });
