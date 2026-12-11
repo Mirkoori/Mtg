@@ -557,7 +557,7 @@ async function doSearch() {
     let res;
     if (!q && !fq && ownMin() > 0) {
       // nessun nome ne' filtro: parto dalle carte che possiedi nella quantita' scelta, a gruppi di nomi
-      const names = Object.entries(S.owned).filter(([k, n]) => n >= ownMin() && !/^(snow-covered )?(plains|island|swamp|mountain|forest)$|^wastes$/.test(k)).map(([k]) => k).slice(0, 300);
+      const names = Object.entries(S.owned).filter(([k, n]) => n >= ownMin() && !/^(snow-covered )?(plains|island|swamp|mountain|forest)$|^wastes$/.test(k)).map(([k]) => k).slice(0, 300).concat(['plains', 'island', 'swamp', 'mountain', 'forest']);
       if (!names.length) { say('searchMsg', 'Non risultano carte con questa quantit\u00e0 nella tua collezione.'); return; }
       res = []; const seenIds = new Set();
       for (let i = 0; i < names.length; i += 20) {
@@ -568,7 +568,7 @@ async function doSearch() {
         say('searchMsg', 'Cerco\u2026 ' + Math.min(i + 20, names.length) + ' di ' + names.length + ' nomi');
       }
     } else res = await searchCards(q, $('onlyLegal').checked, fmtOf(d).scry, [cmdr, fq].filter(Boolean).join(' '), ord, dir);
-    if (ownMin() > 0) res = res.filter(c => ownedQty(c) >= ownMin());
+    if (ownMin() > 0) res = res.filter(c => ownedQty(c) >= ownMin() || Deck.isBasic(c)); // le terre base sono sempre disponibili
     if (seq !== S.searchSeq) return;
     S.results = res; S.shown = 60;
     say('searchMsg', res.length ? `${res.length} carte trovate${cmdr ? ' (solo possibili comandanti)' : ''}` : (cmdr ? 'Nessun possibile comandante trovato (solo creature leggendarie e simili).' : 'Nessuna carta trovata. Prova con parole diverse o la sintassi di Scryfall.'));
