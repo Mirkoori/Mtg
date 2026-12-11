@@ -73,6 +73,7 @@ function visibleSections(d) {
   return SEC_ORDER.filter(s => (s !== 'commander' || f.commander) && (s !== 'side' || f.side > 0));
 }
 
+const ownMin = () => +($('fOwned') && $('fOwned').value) || 0;
 function ownedQty(c) { return S.owned[(c.name || '').toLowerCase()] || 0; }
 
 const viewId = () => { const x = /^#d=(.+)$/.exec(location.hash); return x ? decodeURIComponent(x[1]) : ''; };
@@ -189,7 +190,7 @@ function renderResults() {
   const d = deck(); if (!d) return;
   const part = S.results.slice(0, S.shown);
   $('results').innerHTML = part.map((c, i) => `<div class="rtile"><a data-act="ropen" data-i="${i}">${c.img ? `<img loading="lazy" src="${esc(c.img)}" alt="${esc(nameOf(c))}">` : `<div class="noimg">${esc(nameOf(c))}</div>`}</a>
-    <div class="rn">${esc(nameOf(c))}<div>${manaHtml(c.mana)}</div></div><button data-act="radd" data-i="${i}">+ Aggiungi</button></div>`).join('');
+    <div class="rn">${esc(nameOf(c))}<div>${manaHtml(c.mana)}</div>${Object.keys(S.owned).length && ownedQty(c) ? `<div class="own y" style="position:static;display:inline-block;margin-top:2px">Ne hai ${ownedQty(c)}</div>` : ''}</div><button data-act="radd" data-i="${i}">+ Aggiungi</button></div>`).join('');
   $('more').hidden = S.results.length <= S.shown;
   $('more').textContent = `Mostra altre (${S.results.length - S.shown})`;
 }
@@ -520,32 +521,45 @@ function filterQuery() {
   return parts.join(' ');
 }
 function updateFilterBadge() {
-  const n = (ADV.colors.size ? 1 : 0) + ($('fMvMin').value !== '' || $('fMvMax').value !== '' ? 1 : 0) + ($('fType').value ? 1 : 0) + (ADV.rars.size ? 1 : 0) + ($('fSet').value.trim() ? 1 : 0) + ($('fText').value.trim() ? 1 : 0) + ($('fOwned').checked ? 1 : 0);
+  const n = (ADV.colors.size ? 1 : 0) + ($('fMvMin').value !== '' || $('fMvMax').value !== '' ? 1 : 0) + ($('fType').value ? 1 : 0) + (ADV.rars.size ? 1 : 0) + ($('fSet').value.trim() ? 1 : 0) + ($('fText').value.trim() ? 1 : 0) + (ownMin() > 0 ? 1 : 0);
   $('filtBadge').textContent = n ? ` (${n} attivi)` : '';
 }
 let filtTimer = null;
-function filtersChanged() { updateFilterBadge(); clearTimeout(filtTimer); filtTimer = setTimeout(() => { if ($('q').value.trim() || filterQuery()) doSearch(); }, 450); }
+function filtersChanged() { updateFilterBadge(); clearTimeout(filtTimer); filtTimer = setTimeout(() => { if ($('q').value.trim() || filterQuery() || ownMin() > 0) doSearch(); }, 450); }
 $('fColors').addEventListener('click', ev => { const ch = ev.target.closest('.chip'); if (!ch) return; const k = ch.dataset.c; ADV.colors.has(k) ? ADV.colors.delete(k) : ADV.colors.add(k); ch.classList.toggle('on'); filtersChanged(); });
 $('fRars').addEventListener('click', ev => { const ch = ev.target.closest('.chip'); if (!ch) return; const k = ch.dataset.r; ADV.rars.has(k) ? ADV.rars.delete(k) : ADV.rars.add(k); ch.classList.toggle('on'); filtersChanged(); });
 ['fColMode', 'fMvMin', 'fMvMax', 'fType', 'fOrder', 'fOwned'].forEach(id => { $(id).onchange = filtersChanged; });
 ['fSet', 'fText'].forEach(id => { $(id).oninput = filtersChanged; });
 $('fReset').onclick = () => {
   ADV.colors.clear(); ADV.rars.clear(); document.querySelectorAll('#fColors .chip, #fRars .chip').forEach(c => c.classList.remove('on'));
-  ['fMvMin', 'fMvMax', 'fSet', 'fText'].forEach(id => { $(id).value = ''; }); $('fType').value = ''; $('fColMode').value = 'any'; $('fOwned').checked = false;
+  ['fMvMin', 'fMvMax', 'fSet', 'fText'].forEach(id => { $(id).value = ''; }); $('fType').value = ''; $('fColMode').value = 'any'; $('fOwned').value = '0';
   updateFilterBadge(); if ($('q').value.trim()) doSearch(); else { S.results = []; renderResults(); say('searchMsg', ''); }
 };
 
 async function doSearch() {
   const d = deck(); if (!d) return;
   const q = $('q').value.trim(); const fq = filterQuery();
-  if (!q && !fq) return say('searchMsg', 'Scrivi un nome o scegli almeno un filtro.');
+  if (!q && !fq && !ownMin()) return say('searchMsg', 'Scrivi un nome o scegli almeno un filtro.');
   const seq = ++S.searchSeq;
   say('searchMsg', 'Cerco\u2026'); $('results').innerHTML = '';
   try {
     const cmdr = $('target').value === 'commander' ? (fmtOf(d).scry === 'brawl' ? 'is:brawler' : 'is:commander') : '';
     const [ord, dir] = ORDERS[$('fOrder').value] || ORDERS.name;
-    let res = await searchCards(q, $('onlyLegal').checked, fmtOf(d).scry, [cmdr, fq].filter(Boolean).join(' '), ord, dir);
-    if ($('fOwned').checked) res = res.filter(c => (S.owned[(c.name || '').toLowerCase()] || 0) > 0);
+    let res;
+    if (!q && !fq && ownMin() > 0) {
+      // nessun nome ne' filtro: parto dalle carte che possiedi nella quantita' scelta, a gruppi di nomi
+      const names = Object.entries(S.owned).filter(([k, n]) => n >= ownMin() && !/^(snow-covered )?(plains|island|swamp|mountain|forest)$|^wastes$/.test(k)).map(([k]) => k).slice(0, 300);
+      if (!names.length) { say('searchMsg', 'Non risultano carte con questa quantit\u00e0 nella tua collezione.'); return; }
+      res = []; const seenIds = new Set();
+      for (let i = 0; i < names.length; i += 20) {
+        const chunk = '(' + names.slice(i, i + 20).map(n => '!"' + n.replace(/"/g, '') + '"').join(' or ') + ')';
+        const part = await searchCards('', $('onlyLegal').checked, fmtOf(d).scry, [cmdr, chunk].filter(Boolean).join(' '), ord, dir);
+        part.forEach(c => { if (!seenIds.has(c.id)) { seenIds.add(c.id); res.push(c); } });
+        if (seq !== S.searchSeq) return;
+        say('searchMsg', 'Cerco\u2026 ' + Math.min(i + 20, names.length) + ' di ' + names.length + ' nomi');
+      }
+    } else res = await searchCards(q, $('onlyLegal').checked, fmtOf(d).scry, [cmdr, fq].filter(Boolean).join(' '), ord, dir);
+    if (ownMin() > 0) res = res.filter(c => ownedQty(c) >= ownMin());
     if (seq !== S.searchSeq) return;
     S.results = res; S.shown = 60;
     say('searchMsg', res.length ? `${res.length} carte trovate${cmdr ? ' (solo possibili comandanti)' : ''}` : (cmdr ? 'Nessun possibile comandante trovato (solo creature leggendarie e simili).' : 'Nessuna carta trovata. Prova con parole diverse o la sintassi di Scryfall.'));
