@@ -104,6 +104,7 @@ function render() {
   renderStrategy(d);
   renderSections(d);
   renderTargetSelect(d);
+  renderResults();
 }
 
 function renderDeckBar() {
@@ -186,13 +187,21 @@ function renderTargetSelect(d) {
   $('target').innerHTML = opts.map(([k, l]) => `<option value="${k}" ${k === S.target ? 'selected' : ''}>${esc(l)}</option>`).join('');
 }
 
+// copie disponibili = copie che possiedi meno quelle gia' messe in questo mazzo (le terre base non finiscono mai)
+const inDeckQty = (d, c) => d ? d.cards.filter(e => e.id === c.id).reduce((a, e) => a + e.qty, 0) : 0;
 function renderResults() {
   const d = deck(); if (!d) return;
-  const part = S.results.slice(0, S.shown);
-  $('results').innerHTML = part.map((c, i) => `<div class="rtile"><a data-act="ropen" data-i="${i}">${c.img ? `<img loading="lazy" src="${esc(c.img)}" alt="${esc(nameOf(c))}">` : `<div class="noimg">${esc(nameOf(c))}</div>`}</a>
-    <div class="rn">${esc(nameOf(c))}<div>${manaHtml(c.mana)}</div>${Object.keys(S.owned).length && ownedQty(c) ? `<div class="own y" style="position:static;display:inline-block;margin-top:2px">Ne hai ${ownedQty(c)}</div>` : ''}</div><button data-act="radd" data-i="${i}">+ Aggiungi</button></div>`).join('');
-  $('more').hidden = S.results.length <= S.shown;
-  $('more').textContent = `Mostra altre (${S.results.length - S.shown})`;
+  const hasOwn = Object.keys(S.owned).length > 0, hideUsed = ownMin() > 0;
+  const vis = [];
+  S.results.forEach((c, i) => { const own = ownedQty(c); if (hasOwn && hideUsed && own > 0 && !Deck.isBasic(c) && own - inDeckQty(d, c) <= 0) return; vis.push([c, i]); });
+  const part = vis.slice(0, S.shown);
+  $('results').innerHTML = part.map(([c, i]) => {
+    const own = ownedQty(c), used = inDeckQty(d, c), basic = Deck.isBasic(c);
+    const tag = hasOwn && own && !basic ? `<div class="own ${own - used > 0 ? 'y' : 'n'}" style="position:static;display:inline-block;margin-top:2px">${used ? 'Disponibili ' + Math.max(0, own - used) + ' di ' + own : 'Ne hai ' + own}</div>` : '';
+    return `<div class="rtile"><a data-act="ropen" data-i="${i}">${c.img ? `<img loading="lazy" src="${esc(c.img)}" alt="${esc(nameOf(c))}">` : `<div class="noimg">${esc(nameOf(c))}</div>`}</a>
+    <div class="rn">${esc(nameOf(c))}<div>${manaHtml(c.mana)}</div>${tag}</div><button data-act="radd" data-i="${i}">+ Aggiungi</button></div>`; }).join('');
+  $('more').hidden = vis.length <= S.shown;
+  $('more').textContent = `Mostra altre (${vis.length - S.shown})`;
 }
 
 // ---------- azioni sul mazzo
