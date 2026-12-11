@@ -106,6 +106,8 @@ function readEntries(text) {
     if (cv) e.cond = e.cond === undefined || e.cond === cv ? cv : '*';
     if (lv) e.lang = e.lang === undefined || e.lang === lv ? lv : '*';
     e.qty += qty; if (foil) e.foilQty += qty;
+    e.rows = e.rows || []; const rc = cv || '', rl = lv || '';
+    const hit = e.rows.find(z => z[0] === rc && z[1] === rl && z[2] === (foil ? 1 : 0)); if (hit) hit[3] += qty; else e.rows.push([rc, rl, foil ? 1 : 0, qty]);
     map.set(key, e);
   });
   return [...map.values()];
@@ -346,10 +348,16 @@ function exportRows(scope) {
   const defC = store.get('mtg_sell_cond') || 'Near Mint', defL = store.get('mtg_sell_lang') || 'en';
   items().filter(x => scope === 'all' || matches(x)).sort((a, b) => cmpName(a, b)).forEach(x => {
     const c = cardOf(x);
-    const cond = x.cond && x.cond !== '*' ? x.cond : defC, lang = LANG_EN[x.lang && x.lang !== '*' ? x.lang : defL] || 'English';
-    let n = x.qty - (x.foilQty || 0), f = x.foilQty || 0;
-    if (scope === 'sell') { const s = SELL[x.key] || {}; n = Math.min(n, s.n || 0); f = Math.min(f, s.f || 0); }
-    [[n, false], [f, true]].forEach(([q, foil]) => { if (q > 0) rows.push({ q, foil, name: c.name, set: c.setName, code: c.set.toLowerCase(), cn: c.cn, sid: c.sid, cond, lang }); });
+    const mk = (q, foil, cd, lg) => { if (q > 0) rows.push({ q, foil, name: c.name, set: c.setName, code: c.set.toLowerCase(), cn: c.cn, sid: c.sid, cond: cd || defC, lang: LANG_EN[lg || defL] || 'English' }); };
+    if (x.rows && x.rows.length) {
+      const s = scope === 'sell' ? (SELL[x.key] || {}) : null; const left = { 0: s ? (s.n || 0) : Infinity, 1: s ? (s.f || 0) : Infinity };
+      x.rows.forEach(([cd, lg, fo, q]) => { const t = Math.min(q, left[fo]); left[fo] -= t; mk(t, !!fo, cd, lg); });
+    } else {
+      const cd = x.cond && x.cond !== '*' ? x.cond : '', lg = x.lang && x.lang !== '*' ? x.lang : '';
+      let n = x.qty - (x.foilQty || 0), f = x.foilQty || 0;
+      if (scope === 'sell') { const s = SELL[x.key] || {}; n = Math.min(n, s.n || 0); f = Math.min(f, s.f || 0); }
+      mk(n, false, cd, lg); mk(f, true, cd, lg);
+    }
   });
   return rows;
 }
@@ -364,7 +372,7 @@ function buildCsv(rows, fmt) {
 function openExport() {
   const nAll = exportRows('all').reduce((a, r) => a + r.q, 0), nFil = exportRows('filtered').reduce((a, r) => a + r.q, 0), nSell = exportRows('sell').reduce((a, r) => a + r.q, 0);
   $('mBody').innerHTML = `<h3 style="margin:0 0 6px">Esporta CSV per Cardsphere</h3>
-    <div class="msg">Il file contiene nome inglese, espansione, numero, foil, stato e lingua di ogni carta. Se per una carta non hai impostato stato o lingua uso quelli predefiniti di Vendi (altrimenti Near Mint e inglese).</div>
+    <div class="msg">Il file contiene nome inglese, espansione, numero, foil, stato e lingua di ogni carta. La lingua e lo stato sono quelli scritti nel tuo CSV di partenza, copia per copia (italiane e inglesi della stessa carta vanno su righe diverse). Dove il CSV non li indica uso i predefiniti di Vendi, altrimenti Near Mint e inglese.</div>
     <label class="msg" style="margin-top:8px">Quali carte<select id="exScope"><option value="all">Tutta la collezione (${nAll} carte)</option><option value="filtered">Solo quelle visibili con i filtri attuali (${nFil})</option><option value="sell">Solo quelle segnate "Da vendere" (${nSell})</option></select></label>
     <label class="msg">Formato<select id="exFmt"><option value="cardsphere">Cardsphere</option><option value="deckbox">Deckbox (che Cardsphere accetta)</option></select></label>
     <div class="row" style="margin-top:10px"><button id="exGo">Scarica CSV</button><button class="secondary" id="exCp">Copia il testo</button></div>
