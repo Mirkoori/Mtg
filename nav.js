@@ -16,9 +16,6 @@
     { h: 'carrello.html', l: 'Mercato', i: 'shop', m: ['carrello.html', 'vendi.html', 'desideri.html', 'investi.html'] }
   ];
   var cur = (location.pathname.split('/').pop() || 'index.html');
-  // colore della cornice per sezione (vedi frame.css)
-  var FR = { 'collezione.html': 'silver', 'mazzi.html': 'bronze', 'prova.html': 'red', 'segnapunti.html': 'red', 'carrello.html': 'gold', 'vendi.html': 'gold', 'desideri.html': 'gold', 'investi.html': 'gold' };
-  document.body.setAttribute('data-frame', FR[cur] || 'bronze');
   Array.prototype.forEach.call(document.querySelectorAll('main nav, body > nav'), function (n) { n.parentNode.removeChild(n); });
   var nav = document.createElement('nav');
   nav.className = 'tabbar'; nav.setAttribute('aria-label', 'Navigazione');
