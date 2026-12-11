@@ -336,7 +336,54 @@ function showModal(x) {
 }
 const closeModal = () => { $('modal').hidden = true; document.body.classList.remove('noscroll'); };
 
+// ---------- esportazione CSV (Cardsphere e simili)
+const LANG_EN = { en: 'English', it: 'Italian', fr: 'French', de: 'German', es: 'Spanish', pt: 'Portuguese', jp: 'Japanese', kr: 'Korean', ru: 'Russian', zhs: 'Chinese Simplified', zht: 'Chinese Traditional' };
+const COND_CS = { 'Mint': 'Near Mint', 'Near Mint': 'Near Mint', 'Slightly Played': 'Slightly Played', 'Moderately Played': 'Moderately Played', 'Played': 'Heavily Played', 'Heavily Played': 'Heavily Played', 'Poor': 'Heavily Played' };
+const COND_DB = { 'Mint': 'Mint', 'Near Mint': 'Near Mint', 'Slightly Played': 'Good (Lightly Played)', 'Moderately Played': 'Played', 'Played': 'Played', 'Heavily Played': 'Heavily Played', 'Poor': 'Poor' };
+const csvCell = v => { v = String(v == null ? '' : v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+function exportRows(scope) {
+  const rows = [];
+  const defC = store.get('mtg_sell_cond') || 'Near Mint', defL = store.get('mtg_sell_lang') || 'en';
+  items().filter(x => scope === 'all' || matches(x)).sort((a, b) => cmpName(a, b)).forEach(x => {
+    const c = cardOf(x);
+    const cond = x.cond && x.cond !== '*' ? x.cond : defC, lang = LANG_EN[x.lang && x.lang !== '*' ? x.lang : defL] || 'English';
+    let n = x.qty - (x.foilQty || 0), f = x.foilQty || 0;
+    if (scope === 'sell') { const s = SELL[x.key] || {}; n = Math.min(n, s.n || 0); f = Math.min(f, s.f || 0); }
+    [[n, false], [f, true]].forEach(([q, foil]) => { if (q > 0) rows.push({ q, foil, name: c.name, set: c.setName, code: c.set.toLowerCase(), cn: c.cn, sid: c.sid, cond, lang }); });
+  });
+  return rows;
+}
+function buildCsv(rows, fmt) {
+  const H = fmt === 'deckbox' ? ['Count', 'Tradelist Count', 'Name', 'Edition', 'Card Number', 'Condition', 'Language', 'Foil']
+    : ['Count', 'Name', 'Edition', 'Condition', 'Language', 'Finish', 'Tags', 'Scryfall ID', 'Collector Number', 'Set Code'];
+  const L = rows.map(r => (fmt === 'deckbox'
+    ? [r.q, 0, r.name, r.set, r.cn, COND_DB[r.cond] || 'Near Mint', r.lang, r.foil ? 'foil' : '']
+    : [r.q, r.name, r.set, COND_CS[r.cond] || 'Near Mint', r.lang, r.foil ? 'Foil' : 'Non-Foil', '', r.sid, r.cn, r.code]).map(csvCell).join(','));
+  return [H.join(',')].concat(L).join('\r\n') + '\r\n';
+}
+function openExport() {
+  const nAll = exportRows('all').reduce((a, r) => a + r.q, 0), nFil = exportRows('filtered').reduce((a, r) => a + r.q, 0), nSell = exportRows('sell').reduce((a, r) => a + r.q, 0);
+  $('mBody').innerHTML = `<h3 style="margin:0 0 6px">Esporta CSV per Cardsphere</h3>
+    <div class="msg">Il file contiene nome inglese, espansione, numero, foil, stato e lingua di ogni carta. Se per una carta non hai impostato stato o lingua uso quelli predefiniti di Vendi (altrimenti Near Mint e inglese).</div>
+    <label class="msg" style="margin-top:8px">Quali carte<select id="exScope"><option value="all">Tutta la collezione (${nAll} carte)</option><option value="filtered">Solo quelle visibili con i filtri attuali (${nFil})</option><option value="sell">Solo quelle segnate "Da vendere" (${nSell})</option></select></label>
+    <label class="msg">Formato<select id="exFmt"><option value="cardsphere">Cardsphere</option><option value="deckbox">Deckbox (che Cardsphere accetta)</option></select></label>
+    <div class="row" style="margin-top:10px"><button id="exGo">Scarica CSV</button><button class="secondary" id="exCp">Copia il testo</button></div>
+    <div class="msg" id="exMsg" style="margin-top:6px"></div>`;
+  $('modal').hidden = false; document.body.classList.add('noscroll');
+  const get = () => { const rows = exportRows($('exScope').value); return { rows, csv: buildCsv(rows, $('exFmt').value) }; };
+  $('exGo').onclick = () => {
+    const { rows, csv } = get(); if (!rows.length) return say('exMsg', 'Nessuna carta da esportare con questa scelta.');
+    const Cap = window.Capacitor;
+    if (Cap && Cap.isNativePlatform && Cap.isNativePlatform() && Cap.Plugins && Cap.Plugins.Share) { Cap.Plugins.Share.share({ title: 'Collezione Cardsphere', text: csv, dialogTitle: 'Esporta CSV' }).catch(() => {}); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'collezione-' + $('exFmt').value + '.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    say('exMsg', rows.length + ' righe (' + rows.reduce((t, r) => t + r.q, 0) + ' carte) esportate.');
+  };
+  $('exCp').onclick = async () => { const { rows, csv } = get(); if (!rows.length) return say('exMsg', 'Nessuna carta da esportare con questa scelta.'); try { await navigator.clipboard.writeText(csv); say('exMsg', 'Testo copiato.'); } catch (e) { say('exMsg', 'Copia non riuscita: usa Scarica CSV.'); } };
+}
+
 // ---------- eventi
+$('btnExport').onclick = openExport;
 $('csv').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; loadText(await f.text()); };
 $('result').addEventListener('click', ev => { const t = ev.target.closest('[data-i]'); if (t) openModal(+t.dataset.i); });
 $('modal').addEventListener('change', async ev => {
