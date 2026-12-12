@@ -316,6 +316,7 @@ function openModal(id, sec) {
         <button id="mAdd">+ Aggiungi</button>
         ${sec ? '<button id="mMove" class="secondary">Sposta qui</button><button id="mDel" class="secondary">Rimuovi</button>' : ''}
       </div>
+      ${synButtons(c)}
     </div>`;
   $('modal').hidden = false; document.body.classList.add('noscroll');
   $('mAdd').onclick = () => { addToDeck(c, $('mSec').value); };
@@ -324,6 +325,25 @@ function openModal(id, sec) {
     $('mDel').onclick = () => { Deck.setQty(d, id, sec, 0); save(); render(); closeModal(); };
   }
 }
+// ---- sinergie: cerca nel formato del mazzo le carte che premiano cio' che fa questa carta
+const SYN = {
+  die: { t: 'Premiano le morti', q: '(o:"whenever a creature you control dies" or o:"whenever another creature you control dies" or o:"whenever a creature dies" or o:"whenever this creature or another creature dies" or o:"whenever this creature or another creature you control dies")' },
+  sac: { t: 'Premiano il sacrificio', q: '(o:"whenever you sacrifice" or o:"whenever a player sacrifices" or o:"whenever an opponent sacrifices")' },
+  disc: { t: 'Premiano lo scarto avversario', q: '(o:"whenever an opponent discards" or o:"whenever a player discards")' },
+};
+function synButtons(c) {
+  const t = String(c.text || '').toLowerCase(), k = [];
+  if (/sacrifice/.test(t)) { k.push('die'); k.push('sac'); } else if (/\bdies\b/.test(t)) k.push('die');
+  if (/discard/.test(t)) k.push('disc');
+  if (!k.length) return '';
+  return '<div class="msg" style="margin-top:8px">Cerca sinergie nel formato del mazzo:</div><div class="row" style="margin-top:4px;flex-wrap:wrap;gap:6px">' + k.map(x => '<button class="secondary" data-syn="' + x + '">' + esc(SYN[x].t) + '</button>').join('') + '</div>';
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('button[data-syn]'); if (!b) return;
+  closeModal(); if ($('searchPanel').hidden) openSearch();
+  $('q').value = SYN[b.dataset.syn].q; $('onlyLegal').checked = true; doSearch();
+  $('searchPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+});
 function closeModal() { $('modal').hidden = true; document.body.classList.remove('noscroll'); }
 
 // ---------- import
