@@ -96,9 +96,9 @@ async function searchCards(q, onlyLegal, fmtScry, extra, order, dir) {
   const typeEn = !base || /[:=<>!"]/.test(base) ? [] : Deck.typeWordsEn(base);
   if (typeEn.length) queries.push(typeEn.map(t => 't:' + t).join(' ') + legal); // per tipo (es. chierico -> t:cleric)
   queries.push((base + legal).trim());                                          // per nome
-  const ru = rulesQueryEn(base); if (ru) queries.push(ru + legal);               // per testo di regolamento (es. sacrifichi permanente -> o:sacrifice o:permanent)
   for (const qq of queries) {
-    add(await searchPages(qq + ' lang:it', 4, order, dir));  // stampe italiane (nomi e testi in italiano)
+    const it = await searchPages(qq + ' lang:it', 8, order, dir);  // stampe italiane (nomi e testi in italiano)
+    add(it); S.dbg.push({ q: qq + ' lang:it', total: it.total, cut: it.cut, it: true });
     const all = await searchPages(qq, 8, order, dir);        // tutte le altre carte, anche senza stampa italiana
     add(all); S.dbg.push({ q: qq, total: all.total, cut: all.cut });
   }
@@ -380,17 +380,16 @@ function say(id, t) { $(id).textContent = t; }
 // elenco delle parole che il campo "testo" capisce (sotto il campo, richiudibile)
 function addRulesHelp() {
   const f = $('fText'); if (!f || $('rulesHelp')) return;
-  const ex = ['sacrifichi permanente', 'ogni volta che una creatura entra nel campo di battaglia', 'metti un segnalino +1/+1', 'volare e tocco letale', 'all\'inizio del tuo mantenimento pesca una carta', 'non pu\u00f2 bloccare', 'gli avversari scartano una carta'];
-  const d = document.createElement('details'); d.id = 'rulesHelp'; d.style.cssText = 'flex:1 1 100%;font-size:12px;opacity:.9';
-  d.innerHTML = '<summary>Come scrivere il testo</summary><div class="msg" style="margin-top:4px">Scrivi come sulle carte in italiano: l\'app traduce le parole di regolamento (azioni, tipi, zone, colori, abilit\u00e0 come volare o travolgere) e cerca nel testo inglese. Le parole che non conosce vengono ignorate e te lo dice. Esempi:<ul style="margin:4px 0 0 16px;padding:0">' + ex.map(e => '<li>' + esc(e) + '</li>').join('') + '</ul>Puoi anche scrivere in inglese (frase esatta) o con la sintassi di Scryfall (es. <code>o:"draw a card"</code>).</div>';
+  const d = document.createElement('div'); d.id = 'rulesHelp'; d.style.cssText = 'flex:1 1 100%;font-size:12px';
+  d.innerHTML = '<div class="msg">Cerca la <b>frase intera, come la scrivi</b>, nel testo delle carte. In italiano trova le carte con una stampa italiana (es. <i>ogniqualvolta sacrifichi</i>, <i>sacrifichi un permanente</i>); in inglese le altre (es. <i>whenever you sacrifice</i>).</div><label class="chk"><input type="checkbox" id="fTrans"> Cerca anche per parole tradotte (trova pure carte senza stampa italiana, ma non richiede la frase intera)</label>';
   f.parentNode.insertBefore(d, f.nextSibling);
+  $('fTrans').onchange = filtersChanged;
 }
 function showSearchDbg() {
   const el = $('searchMsg'); if (!el || !S.dbg || !S.dbg.length) return;
   const seenQ = new Set(), rows = S.dbg.filter(x => !seenQ.has(x.q) && seenQ.add(x.q));
-  const ig = S.ruleIgnored && S.ruleIgnored.length ? '<div style="margin-top:4px;font-size:12px;opacity:.85">Parole non riconosciute e ignorate nel testo: ' + esc(S.ruleIgnored.join(', ')) + '</div>' : '';
-  el.innerHTML = esc(el.textContent) + ig + '<div style="margin-top:4px;font-size:12px;opacity:.85">Scryfall: ' + rows.map((x, i) =>
-    (rows.length > 1 ? (i === 0 ? 'per nome ' : 'per testo ') : '') + esc(String(x.total)) + ' carte \u00b7 <a href="https://scryfall.com/search?q=' + encodeURIComponent(x.q) + '" target="_blank" rel="noopener">apri</a>' + (x.cut ? ' (lette solo le prime pagine)' : '')).join(' \u2014 ') + '</div>';
+  el.innerHTML = esc(el.textContent) + '<div style="margin-top:4px;font-size:12px;opacity:.85">Scryfall: ' + rows.map(x =>
+    (x.it ? 'stampe italiane ' : 'tutte le carte ') + esc(String(x.total)) + ' \u00b7 <a href="https://scryfall.com/search?q=' + encodeURIComponent(x.q) + '" target="_blank" rel="noopener">apri</a>' + (x.cut ? ' (lette solo le prime pagine)' : '')).join(' \u2014 ') + '</div>';
 }
 
 
@@ -598,7 +597,7 @@ function filterQuery() {
   const t = $('fType').value; if (t) parts.push('t:' + t);
   if (ADV.rars.size) parts.push('(' + [...ADV.rars].map(r => 'r:' + r).join(' or ') + ')');
   const set = $('fSet').value.trim().replace(/[^A-Za-z0-9]/g, ''); if (set) parts.push('e:' + set);
-  const tx = $('fText').value.trim().replace(/"/g, ''); if (tx) { const ru = rulesQueryEn(tx, true); parts.push(ru || 'o:"' + tx + '"'); } // italiano riconosciuto -> parole inglesi, altrimenti frase esatta
+  const tx = $('fText').value.trim().replace(/"/g, ''); if (tx) { const ph = 'o:"' + tx + '"', ru = $('fTrans') && $('fTrans').checked ? rulesQueryEn(tx, true) : ''; parts.push(ru ? '(' + ph + ' or (' + ru + '))' : ph); } // frase esatta come scritta; con la casella anche per parole tradotte
   return parts.join(' ');
 }
 function updateFilterBadge() {
