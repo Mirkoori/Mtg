@@ -33,30 +33,59 @@ async function searchPages(q, maxPages, order, dir) {
   return data;
 }
 
-// parole di regolamento italiane -> inglese (Scryfall cerca il testo delle carte solo in inglese, con o:)
-const RULES_IT = [['sacrific', 'sacrifice'], ['permanent', 'permanent'], ['pesc', 'draw'], ['scart', 'discard'], ['distrugg', 'destroy'], ['esili', 'exile'], ['neutralizz', 'counter'],
-  ['cimiter', 'graveyard'], ['segnalin', 'counter'], ['creatur', 'creature'], ['artefatt', 'artifact'], ['incantesim', 'spell'], ['dann', 'damage'], ['guadagn', 'gain'], ['perd', 'lose'],
-  ['bibliotec', 'library'], ['giocator', 'player'], ['avversar', 'opponent'], ['bersagli', 'target'], ['tappa', 'tap'], ['rubi', 'steal'], ['cerc', 'search'], ['mescol', 'shuffle'], ['vita', 'life'], ['mana', 'mana'], ['cart', 'card'], ['mano', 'hand'], ['ogniqual', 'whenever'], ['ogni volta', 'whenever'], ['quando', 'when'], ['ogni', 'each'], ['tutt', 'all'], ['entra', 'enters'], ['battagli', 'battlefield'], ['muor', 'dies'], ['attacc', 'attacks'], ['bloc', 'blocks'], ['pag', 'pay'], ['ritorn', 'return'], ['metti', 'put']];
-const RULES_STOP = new Set(['di', 'un', 'una', 'il', 'la', 'lo', 'le', 'i', 'gli', 'o', 'e', 'del', 'della', 'dei', 'che', 'in', 'a', 'da', 'per', 'tuo', 'tua', 'tuoi', 'tue']);
-const RULES_EN = new Set(RULES_IT.map(r => r[1]).concat(['whenever', 'when', 'each', 'all', 'enters', 'battlefield', 'dies', 'attacks', 'blocks', 'pay', 'return', 'put']));
+// ---- parole di regolamento italiane -> inglese (Scryfall cerca il testo delle carte solo in inglese, con o:) ----
+// [radice italiana, termine inglese]. La prima radice che combacia vince, quindi le piu' specifiche stanno prima.
+const RULES_IT = [
+  // quando succede
+  ['ogniqual', 'whenever'], ['quando', 'when'], ['ogni', 'each'], ['ciascun', 'each'], ['tutt', 'all'], ['altr', 'other'], ['almeno', 'least'], ['fino', 'until'], ['prossim', 'next'],
+  // azioni
+  ['sacrific', 'sacrifice'], ['pesc', 'draw'], ['scart', 'discard'], ['distrugg', 'destroy'], ['distrutt', 'destroy'], ['esili', 'exile'], ['neutralizz', 'counter'], ['conta', 'counter'],
+  ['rubi', '"gain control"'], ['cerc', 'search'], ['mescol', 'shuffle'], ['rivel', 'reveal'], ['esplor', 'explore'], ['divin', 'scry'], ['macin', 'mill'], ['creare', 'create'], ['creano', 'create'], ['crei', 'create'],
+  ['lanc', 'cast'], ['giochi', 'play'], ['gioca', 'play'], ['guadagn', 'gain'], ['perd', 'lose'], ['ottien', 'get'], ['infligg', 'deals'], ['subisc', 'dealt'],
+  ['ritorn', 'return'], ['rimett', 'return'], ['metti', 'put'], ['sposta', 'move'], ['scambi', 'exchange'], ['raddopp', 'double'], ['copi', 'copy'], ['rimuov', 'remove'],
+  ['tappa', 'tap'], ['stappa', 'untap'], ['gira', 'turn'], ['paga', 'pay'], ['controll', 'control'], ['attacc', 'attack'], ['bloc', 'block'], ['entra', 'enters'], ['muor', 'dies'], ['ricarica', 'untap'],
+  // oggetti e zone
+  ['permanent', 'permanent'], ['creatur', 'creature'], ['artefatt', 'artifact'], ['incantesim', 'enchantment'], ['magi', 'spell'], ['stregon', 'sorcery'], ['istantane', 'instant'],
+  ['planeswalker', 'planeswalker'], ['terra', 'land'], ['terre', 'land'], ['pedin', 'token'], ['segnalin', 'counter'], ['equipagg', 'equipment'], ['aura', 'aura'],
+  ['cimiter', 'graveyard'], ['bibliotec', 'library'], ['mano', 'hand'], ['battagli', 'battlefield'], ['campo', 'battlefield'], ['esilio', 'exile'], ['mazzo', 'deck'], ['cart', 'card'], ['mana', 'mana'], ['vita', 'life'],
+  ['giocator', 'player'], ['avversar', 'opponent'], ['bersagli', 'target'], ['dann', 'damage'], ['forza', 'power'], ['costituz', 'toughness'], ['punti', 'points'],
+  // tempo
+  ['turno', 'turn'], ['fase', 'phase'], ['mantenim', 'upkeep'], ['combatt', 'combat'], ['attaccant', 'attacking'], ['bloccant', 'blocking'], ['inizio', 'beginning'], ['fine', 'end'],
+  // colori
+  ['nero', 'black'], ['neri', 'black'], ['bianc', 'white'], ['blu', 'blue'], ['ross', 'red'], ['verd', 'green'], ['incolor', 'colorless'], ['multicolor', 'multicolored'],
+  // abilita' (nomi ufficiali italiani)
+  ['volare', 'flying'], ['vola', 'flying'], ['attacco improvviso', 'first strike'], ['doppio attacco', 'double strike'], ['tocco letale', 'deathtouch'], ['legame vitale', 'lifelink'],
+  ['travolg', 'trample'], ['cautela', 'vigilance'], ['rapidit', 'haste'], ['raggiung', 'reach'], ['minacc', 'menace'], ['indistruttib', 'indestructible'], ['lampo', 'flash'],
+  ['difensore', 'defender'], ['protezion', 'protection'], ['malocchio', 'hexproof'], ['cambiamorfo', 'changeling'], ['rievoc', 'flashback'], ['riciclo', 'cycling'],
+];
+const RULES_STOP = new Set(['di', 'un', 'una', 'uno', 'il', 'la', 'lo', 'le', 'i', 'gli', 'o', 'e', 'del', 'della', 'dei', 'delle', 'degli', 'dello', 'che', 'in', 'a', 'da', 'per', 'su', 'con', 'tuo', 'tua', 'tuoi', 'tue',
+  'dell', 'all', 'nell', 'sull', 'l', 'd', 'al', 'alla', 'ai', 'nel', 'nella', 'nei', 'sul', 'sulla', 'se', 'puo', 'può', 'non', 'ha', 'hanno', 'è', 'e\'', 'sia', 'puoi', 'può', 'tuoi', 'lui', 'questo', 'questa', 'quella', 'quel', 'essa']);
+const RULES_EN = new Set(RULES_IT.map(r => r[1]).concat(['whenever', 'when', 'each', 'all', 'enters', 'battlefield', 'dies', 'attacks', 'blocks', 'attack', 'block', 'pay', 'return', 'put', 'you', 'your', 'the', 'target', 'it', 'its', 'that', 'this']));
+const norm = t => t.toLowerCase().replace(/ogni\s+volta(\s+che)?/g, 'ogniqualvolta').replace(/attacco\s+improvviso/g, 'attaccoimprovviso').replace(/doppio\s+attacco/g, 'doppioattacco')
+  .replace(/tocco\s+letale/g, 'toccoletale').replace(/legame\s+vitale/g, 'legamevitale').replace(/[’'`]/g, ' ').replace(/[.,;:!?()]/g, ' ');
+const RULES_EXACT = { crea: 'create', creano: 'create', crei: 'create', creare: 'create', cost: 'cost', costa: 'cost', costano: 'cost', costo: 'cost', meno: 'less' };
+const RULES_FIX = { attaccoimprovviso: 'first strike', doppioattacco: 'double strike', toccoletale: 'deathtouch', legamevitale: 'lifelink' };
 // Traduce parole di regolamento italiane in termini Scryfall (o:parola).
 // lenient=false (barra del nome): se c'e' una parola non riconosciuta torna '' (probabilmente e' un nome).
 // lenient=true (campo "testo"): le parole non riconosciute vengono ignorate e segnalate in S.ruleIgnored.
 function rulesQueryEn(base, lenient) {
   S.ruleIgnored = [];
-  if (!base || /[:=<>!"]/.test(base)) return '';
-  const words = base.toLowerCase().split(/\s+/).filter(Boolean), out = [], ign = []; let it = false;
+  if (!base || /[:=<>"]/.test(base)) return '';
+  const words = norm(base).split(/\s+/).filter(Boolean), out = [], ign = []; let it = false;
   for (const w of words) {
-    if (RULES_STOP.has(w)) continue;
-    const direct = RULES_EN.has(w), hit = direct ? [w, w] : RULES_IT.find(([st]) => w.startsWith(st)); if (hit && !direct) it = true;
+    if (RULES_STOP.has(w) || /^\d+$/.test(w) || w === 'x') continue;
+    if (/^[+\-]?\d+\/[+\-]?\d+$/.test(w)) { const t = '"' + w + '"'; if (!out.includes(t)) out.push(t); continue; }
+    const fix = RULES_FIX[w], ex = RULES_EXACT[w], direct = RULES_EN.has(w);
+    const hit = fix ? [0, '"' + fix + '"'] : ex ? [0, ex] : direct ? [w, w] : RULES_IT.find(([st]) => w.startsWith(st));
+    if (hit && !direct) it = true;
     if (!hit) { if (!lenient) return ''; ign.push(w); continue; }
     if (!out.includes(hit[1])) out.push(hit[1]);
   }
   if (!out.length || !it) return '';   // testo gia' in inglese (o nessuna parola italiana): si cerca la frase esatta
+  if (!lenient && out.length < 2 && !['sacrifice', 'draw', 'discard', 'destroy', 'exile', 'mill', 'scry', 'explore'].includes(out[0])) return '';   // nella barra del nome una sola parola comune (es. creatura) resta una ricerca per nome
   S.ruleIgnored = ign;
   return out.map(t => 'o:' + t).join(' ');
 }
-
 async function searchCards(q, onlyLegal, fmtScry, extra, order, dir) {
   const base = q.trim();
   if (!base && !extra) return [];
@@ -348,6 +377,14 @@ async function importList(text, replace) {
 }
 function say(id, t) { $(id).textContent = t; }
 // controllo della ricerca: quanti risultati dichiara Scryfall e link per aprire la stessa ricerca sul sito
+// elenco delle parole che il campo "testo" capisce (sotto il campo, richiudibile)
+function addRulesHelp() {
+  const f = $('fText'); if (!f || $('rulesHelp')) return;
+  const ex = ['sacrifichi permanente', 'ogni volta che una creatura entra nel campo di battaglia', 'metti un segnalino +1/+1', 'volare e tocco letale', 'all\'inizio del tuo mantenimento pesca una carta', 'non pu\u00f2 bloccare', 'gli avversari scartano una carta'];
+  const d = document.createElement('details'); d.id = 'rulesHelp'; d.style.cssText = 'flex:1 1 100%;font-size:12px;opacity:.9';
+  d.innerHTML = '<summary>Come scrivere il testo</summary><div class="msg" style="margin-top:4px">Scrivi come sulle carte in italiano: l\'app traduce le parole di regolamento (azioni, tipi, zone, colori, abilit\u00e0 come volare o travolgere) e cerca nel testo inglese. Le parole che non conosce vengono ignorate e te lo dice. Esempi:<ul style="margin:4px 0 0 16px;padding:0">' + ex.map(e => '<li>' + esc(e) + '</li>').join('') + '</ul>Puoi anche scrivere in inglese (frase esatta) o con la sintassi di Scryfall (es. <code>o:"draw a card"</code>).</div>';
+  f.parentNode.insertBefore(d, f.nextSibling);
+}
 function showSearchDbg() {
   const el = $('searchMsg'); if (!el || !S.dbg || !S.dbg.length) return;
   const seenQ = new Set(), rows = S.dbg.filter(x => !seenQ.has(x.q) && seenQ.add(x.q));
@@ -680,7 +717,7 @@ $('doImport').onclick = () => importList($('importText').value, $('importReplace
 
 for (const [k, f] of Object.entries(Deck.FORMATS)) $('newFmt').insertAdjacentHTML('beforeend', `<option value="${k}" ${k === 'pioneer' ? 'selected' : ''}>${esc(f.name)}</option>`);
 if (!S.cur || !deck()) S.cur = S.decks.length ? S.decks[0].id : '';
-render();
+render(); addRulesHelp();
 
 document.addEventListener('toggle', ev => { if (ev.target && ev.target.id === 'stPick') S.strat.pickOpen = ev.target.open; if (ev.target && ev.target.id === 'stratDet') { S.strat.open = ev.target.open; store.set('mtg_strat_open', ev.target.open ? '1' : '0'); } }, true);
 document.addEventListener('change', ev => {
