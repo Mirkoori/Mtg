@@ -92,17 +92,18 @@ async function searchCards(q, onlyLegal, fmtScry, extra, order, dir) {
   const legal = (onlyLegal && fmtScry ? ' f:' + fmtScry : '') + (extra ? ' ' + extra : '');
   const out = [], seen = new Set();
   const add = list => list.forEach(c => { const s = slim(c); if (!seen.has(s.id)) { seen.add(s.id); out.push(s); } });
-  const queries = []; S.dbg = [];
+  const queries = [], dbg = [];
   const typeEn = !base || /[:=<>!"]/.test(base) ? [] : Deck.typeWordsEn(base);
   if (typeEn.length) queries.push(typeEn.map(t => 't:' + t).join(' ') + legal); // per tipo (es. chierico -> t:cleric)
   queries.push((base + legal).trim());                                          // per nome
   for (const qq of queries) {
     const it = await searchPages(qq + ' lang:it', 8, order, dir);  // stampe italiane (nomi e testi in italiano)
-    add(it); S.dbg.push({ q: qq + ' lang:it', total: it.total, cut: it.cut, it: true });
+    add(it); dbg.push({ q: qq + ' lang:it', total: it.total, cut: it.cut, it: true });
     if (S.textPhrase) continue;                              // frase italiana: servono solo le stampe italiane
     const all = await searchPages(qq, 8, order, dir);        // tutte le altre carte, anche senza stampa italiana
-    add(all); S.dbg.push({ q: qq, total: all.total, cut: all.cut });
+    add(all); dbg.push({ q: qq, total: all.total, cut: all.cut });
   }
+  out.dbg = dbg;
   return out;
 }
 
@@ -390,7 +391,7 @@ const normTxt = t => String(t || '').toLowerCase().replace(/[\u2019`]/g, "'").re
 function showSearchDbg() {
   const el = $('searchMsg'); if (!el || !S.dbg || !S.dbg.length) return;
   const seenQ = new Set(), rows = S.dbg.filter(x => !seenQ.has(x.q) && seenQ.add(x.q));
-  const pi = S.phraseInfo ? '<div style="margin-top:4px;font-size:12px;opacity:.85">Controllo della frase sul testo italiano stampato: ' + S.phraseInfo.hit + ' carte su ' + S.phraseInfo.cand + ' candidate con stampa italiana.' + (!S.phraseInfo.hit && S.phraseInfo.sample ? ' Esempio di come \u00e8 scritto in italiano: \u00ab' + esc(S.phraseInfo.sample) + '\u2026\u00bb. Prova con una frase pi\u00f9 corta o con le stesse parole.' : '') + '</div>' : '';
+  const pi = S.phraseInfo ? '<div style="margin-top:4px;font-size:12px;opacity:.85">Controllo della frase sul testo italiano stampato: ' + S.phraseInfo.hit + ' carte su ' + S.phraseInfo.cand + ' candidate con stampa italiana.' + (!S.phraseInfo.hit && S.phraseInfo.sugg.length ? '<br>Nessuna con la frase intera. Frasi pi\u00f9 corte che esistono: ' + S.phraseInfo.sugg.map(x => '<a href="#" data-sugg="' + esc(x.ph) + '">\u00ab' + esc(x.ph) + '\u00bb</a> (' + x.n + ')').join(' \u00b7 ') : (!S.phraseInfo.hit && S.phraseInfo.sample ? ' Esempio di testo italiano: \u00ab' + esc(S.phraseInfo.sample) + '\u2026\u00bb.' : '')) + '</div>' : '';
   el.innerHTML = esc(el.textContent) + pi + '<div style="margin-top:4px;font-size:12px;opacity:.85">Scryfall: ' + rows.map(x =>
     (x.it ? 'stampe italiane ' : 'tutte le carte ') + esc(String(x.total)) + ' \u00b7 <a href="https://scryfall.com/search?q=' + encodeURIComponent(x.q) + '" target="_blank" rel="noopener">apri</a>' + (x.cut ? ' (lette solo le prime pagine)' : '')).join(' \u2014 ') + '</div>';
 }
@@ -648,16 +649,25 @@ async function doSearch() {
         say('searchMsg', 'Cerco\u2026 ' + Math.min(i + 20, names.length) + ' di ' + names.length + ' nomi');
       }
     } else res = await searchCards(q, $('onlyLegal').checked, fmtOf(d).scry, [cmdr, fq].filter(Boolean).join(' '), ord, dir);
-    S.phraseInfo = null;
+    const dbgRows = res.dbg || []; S.phraseInfo = null;
     if (S.textPhrase) {      // la frase intera, come scritta, deve comparire nel testo italiano stampato
       const nq = normTxt(S.textPhrase), cand = res.filter(c => c.text_it);
       const hit = cand.filter(c => normTxt(c.text_it).includes(nq));
-      S.phraseInfo = { cand: cand.length, hit: hit.length, sample: cand[0] ? String(cand[0].text_it).replace(/\s+/g, ' ').slice(0, 140) : '' };
+      const sugg = [];
+      if (!hit.length && cand.length) {      // nessuna carta con la frase intera: propongo le frasi piu' lunghe (anche piu' corte) che esistono davvero
+        const w = nq.split(' ').filter(Boolean), seen = new Set(), texts = cand.map(c => normTxt(c.text_it));
+        for (let len = w.length - 1; len >= 1 && sugg.length < 5; len--) for (let a = 0; a + len <= w.length && sugg.length < 5; a++) {
+          const ph = w.slice(a, a + len).join(' ');
+          if (seen.has(ph) || (len === 1 && (RULES_STOP.has(ph) || ph.length < 5))) continue; seen.add(ph);
+          const n = texts.filter(t => t.includes(ph)).length; if (n) sugg.push({ ph, n });
+        }
+      }
+      S.phraseInfo = { cand: cand.length, hit: hit.length, sugg, sample: cand[0] ? String(cand[0].text_it).replace(/\s+/g, ' ').slice(0, 140) : '' };
       res = hit;
     }
     if (ownMin() > 0) res = res.filter(c => ownedQty(c) >= ownMin() || Deck.isBasic(c)); // le terre base sono sempre disponibili
     if (seq !== S.searchSeq) return;
-    S.results = res; S.shown = 60;
+    S.dbg = dbgRows; S.results = res; S.shown = 60;
     say('searchMsg', res.length ? `${res.length} carte trovate${cmdr ? ' (solo possibili comandanti)' : ''}` : (cmdr ? 'Nessun possibile comandante trovato (solo creature leggendarie e simili).' : 'Nessuna carta trovata. Prova con parole diverse o la sintassi di Scryfall.'));
     renderResults(); showSearchDbg();
   } catch (e) { if (seq === S.searchSeq) say('searchMsg', e.message); }
@@ -738,4 +748,10 @@ document.addEventListener('toggle', ev => { if (ev.target && ev.target.id === 's
 document.addEventListener('change', ev => {
   if (ev.target.id === 'stType') { S.strat.type = ev.target.value; if (S.strat.sel) stratSearch(); }
   else if (ev.target.id === 'stOwned') { S.strat.onlyOwned = ev.target.checked; if (S.strat.sel) stratSearch(); }
+});
+
+// tocco su una frase suggerita: la mette nel campo del testo e rifa' la ricerca
+document.addEventListener('click', ev => {
+  const a = ev.target.closest && ev.target.closest('a[data-sugg]'); if (!a) return;
+  ev.preventDefault(); $('fText').value = a.dataset.sugg; filtersChanged();
 });
