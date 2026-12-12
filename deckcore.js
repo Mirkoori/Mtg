@@ -199,15 +199,20 @@ const Deck = (() => {
 
   // Legge un elenco testuale: "4 Nome", "4x Nome", "Nome", "Nome (SET) 12", con sezioni Commander/Sideboard
   function parseList(text) {
-    const res = []; let mode = 'main';
+    const res = []; let mode = 'main', inSec = 0;
     String(text || '').split(/\r?\n/).forEach(raw => {
-      let s = raw.trim(); if (!s || s.startsWith('//') || s.startsWith('#')) return;
+      let s = raw.trim();
+      // riga vuota: finisce la sezione Commander (dopo almeno una carta) e si torna al mazzo
+      if (!s) { if (mode === 'commander' && inSec > 0) { mode = 'main'; inSec = 0; } return; }
+      if (s.startsWith('//') || s.startsWith('#')) return;
       const low = s.toLowerCase().replace(/[:]/g, '');
-      if (low === 'commander' || low === 'comandante') { mode = 'commander'; return; }
+      if (low === 'commander' || low === 'comandante') { mode = 'commander'; inSec = 0; return; }
       if (low === 'sideboard' || low === 'side' || low === 'plancia') { mode = 'side'; return; }
       if (low === 'deck' || low === 'mainboard' || low === 'maindeck' || low === 'mazzo') { mode = 'main'; return; }
+      if (!/^\d/.test(s) && /\(\d+\)\s*$/.test(s)) return; // intestazione di gruppo tipo "Goblin (24)"
       if (/^sb:\s*/i.test(s)) { s = s.replace(/^sb:\s*/i, ''); res.push(...parseLine(s, 'side')); return; }
-      res.push(...parseLine(s, mode));
+      const got = parseLine(s, mode); if (mode === 'commander') inSec += got.length;
+      res.push(...got);
     });
     return res;
   }
@@ -217,7 +222,7 @@ const Deck = (() => {
     if (m) { qty = parseInt(m[1]); name = m[2]; }
     let set = '', num = '';
     const sm = /\s+\(([A-Za-z0-9]{2,6})\)\s*(\S*)\s*$/.exec(name);
-    if (sm) { set = sm[1].toLowerCase(); num = sm[2] || ''; name = name.slice(0, sm.index); }
+    if (sm && /[A-Za-z]/.test(sm[1])) { set = sm[1].toLowerCase(); num = sm[2] || ''; name = name.slice(0, sm.index); }
     name = name.replace(/\s+\*[A-Za-z]\*$/, '').trim();
     return name ? [{ qty, name, mode, set, num }] : [];
   }
