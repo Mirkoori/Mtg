@@ -32,6 +32,22 @@ async function searchPages(q, maxPages, order, dir) {
   return data;
 }
 
+// parole di regolamento italiane -> inglese (Scryfall cerca il testo delle carte solo in inglese, con o:)
+const RULES_IT = [['sacrific', 'sacrifice'], ['permanent', 'permanent'], ['pesc', 'draw'], ['scart', 'discard'], ['distrugg', 'destroy'], ['esili', 'exile'], ['neutralizz', 'counter'],
+  ['cimiter', 'graveyard'], ['segnalin', 'counter'], ['creatur', 'creature'], ['artefatt', 'artifact'], ['incantesim', 'spell'], ['dann', 'damage'], ['guadagn', 'gain'], ['perd', 'lose'],
+  ['bibliotec', 'library'], ['giocator', 'player'], ['avversar', 'opponent'], ['bersagli', 'target'], ['tappa', 'tap'], ['rubi', 'steal'], ['cerc', 'search'], ['mescol', 'shuffle'], ['vita', 'life'], ['mana', 'mana'], ['cart', 'card'], ['mano', 'hand']];
+const RULES_STOP = new Set(['di', 'un', 'una', 'il', 'la', 'lo', 'le', 'i', 'gli', 'o', 'e', 'del', 'della', 'dei', 'che', 'in', 'a', 'da', 'per', 'tuo', 'tua', 'tuoi', 'tue']);
+function rulesQueryEn(base) {
+  if (!base || /[:=<>!"]/.test(base)) return '';
+  const words = base.toLowerCase().split(/\s+/).filter(Boolean), out = [];
+  for (const w of words) {
+    if (RULES_STOP.has(w)) continue;
+    const hit = RULES_IT.find(([st]) => w.startsWith(st));
+    if (!hit) return '';                       // una parola non riconosciuta: e' piu' probabile che sia un nome
+    if (!out.includes(hit[1])) out.push(hit[1]);
+  }
+  return out.map(t => 'o:' + t).join(' ');
+}
 async function searchCards(q, onlyLegal, fmtScry, extra, order, dir) {
   const base = q.trim();
   if (!base && !extra) return [];
@@ -42,6 +58,7 @@ async function searchCards(q, onlyLegal, fmtScry, extra, order, dir) {
   const typeEn = !base || /[:=<>!"]/.test(base) ? [] : Deck.typeWordsEn(base);
   if (typeEn.length) queries.push(typeEn.map(t => 't:' + t).join(' ') + legal); // per tipo (es. chierico -> t:cleric)
   queries.push((base + legal).trim());                                          // per nome
+  const ru = rulesQueryEn(base); if (ru) queries.push(ru + legal);               // per testo di regolamento (es. sacrifichi permanente -> o:sacrifice o:permanent)
   for (const qq of queries) {
     add(await searchPages(qq + ' lang:it', 4, order, dir));  // stampe italiane (nomi e testi in italiano)
     add(await searchPages(qq, 4, order, dir));               // tutte le altre carte, anche senza stampa italiana
