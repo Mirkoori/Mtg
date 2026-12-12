@@ -99,6 +99,7 @@ async function searchCards(q, onlyLegal, fmtScry, extra, order, dir) {
   for (const qq of queries) {
     const it = await searchPages(qq + ' lang:it', 8, order, dir);  // stampe italiane (nomi e testi in italiano)
     add(it); S.dbg.push({ q: qq + ' lang:it', total: it.total, cut: it.cut, it: true });
+    if (S.textPhrase) continue;                              // frase italiana: servono solo le stampe italiane
     const all = await searchPages(qq, 8, order, dir);        // tutte le altre carte, anche senza stampa italiana
     add(all); S.dbg.push({ q: qq, total: all.total, cut: all.cut });
   }
@@ -381,14 +382,16 @@ function say(id, t) { $(id).textContent = t; }
 function addRulesHelp() {
   const f = $('fText'); if (!f || $('rulesHelp')) return;
   const d = document.createElement('div'); d.id = 'rulesHelp'; d.style.cssText = 'flex:1 1 100%;font-size:12px';
-  d.innerHTML = '<div class="msg">Cerca la <b>frase intera, come la scrivi</b>, nel testo delle carte. In italiano trova le carte con una stampa italiana (es. <i>ogniqualvolta sacrifichi</i>, <i>sacrifichi un permanente</i>); in inglese le altre (es. <i>whenever you sacrifice</i>).</div><label class="chk"><input type="checkbox" id="fTrans"> Cerca anche per parole tradotte (trova pure carte senza stampa italiana, ma non richiede la frase intera)</label>';
+  d.innerHTML = '<div class="msg">Cerca la <b>frase intera, come la scrivi</b>, nel testo delle carte. In italiano controllo il testo stampato nelle stampe italiane (es. <i>ogniqualvolta sacrifichi</i>); in inglese cerca la frase nel testo delle carte (es. <i>whenever you sacrifice</i>).</div><label class="chk"><input type="checkbox" id="fTrans"> Basta che ci siano le parole (senza la frase intera)</label>';
   f.parentNode.insertBefore(d, f.nextSibling);
   $('fTrans').onchange = filtersChanged;
 }
+const normTxt = t => String(t || '').toLowerCase().replace(/[\u2019`]/g, "'").replace(/[.,;:!?()\u00ab\u00bb"]/g, ' ').replace(/\s+/g, ' ').trim();
 function showSearchDbg() {
   const el = $('searchMsg'); if (!el || !S.dbg || !S.dbg.length) return;
   const seenQ = new Set(), rows = S.dbg.filter(x => !seenQ.has(x.q) && seenQ.add(x.q));
-  el.innerHTML = esc(el.textContent) + '<div style="margin-top:4px;font-size:12px;opacity:.85">Scryfall: ' + rows.map(x =>
+  const pi = S.phraseInfo ? '<div style="margin-top:4px;font-size:12px;opacity:.85">Controllo della frase sul testo italiano stampato: ' + S.phraseInfo.hit + ' carte su ' + S.phraseInfo.cand + ' candidate con stampa italiana.' + (!S.phraseInfo.hit && S.phraseInfo.sample ? ' Esempio di come \u00e8 scritto in italiano: \u00ab' + esc(S.phraseInfo.sample) + '\u2026\u00bb. Prova con una frase pi\u00f9 corta o con le stesse parole.' : '') + '</div>' : '';
+  el.innerHTML = esc(el.textContent) + pi + '<div style="margin-top:4px;font-size:12px;opacity:.85">Scryfall: ' + rows.map(x =>
     (x.it ? 'stampe italiane ' : 'tutte le carte ') + esc(String(x.total)) + ' \u00b7 <a href="https://scryfall.com/search?q=' + encodeURIComponent(x.q) + '" target="_blank" rel="noopener">apri</a>' + (x.cut ? ' (lette solo le prime pagine)' : '')).join(' \u2014 ') + '</div>';
 }
 
@@ -597,7 +600,13 @@ function filterQuery() {
   const t = $('fType').value; if (t) parts.push('t:' + t);
   if (ADV.rars.size) parts.push('(' + [...ADV.rars].map(r => 'r:' + r).join(' or ') + ')');
   const set = $('fSet').value.trim().replace(/[^A-Za-z0-9]/g, ''); if (set) parts.push('e:' + set);
-  const tx = $('fText').value.trim().replace(/"/g, ''); if (tx) { const ph = 'o:"' + tx + '"', ru = $('fTrans') && $('fTrans').checked ? rulesQueryEn(tx, true) : ''; parts.push(ru ? '(' + ph + ' or (' + ru + '))' : ph); } // frase esatta come scritta; con la casella anche per parole tradotte
+  S.textPhrase = '';
+  const tx = $('fText').value.trim().replace(/"/g, '');
+  if (tx) {
+    const ru = rulesQueryEn(tx, true);
+    if (ru) { parts.push('(' + ru + ')'); if (!($('fTrans') && $('fTrans').checked)) S.textPhrase = tx; }   // italiano: Scryfall da' le candidate, la frase esatta la controllo io sul testo stampato
+    else parts.push('o:"' + tx + '"');                                                                     // inglese: frase esatta cercata da Scryfall
+  }
   return parts.join(' ');
 }
 function updateFilterBadge() {
@@ -639,6 +648,13 @@ async function doSearch() {
         say('searchMsg', 'Cerco\u2026 ' + Math.min(i + 20, names.length) + ' di ' + names.length + ' nomi');
       }
     } else res = await searchCards(q, $('onlyLegal').checked, fmtOf(d).scry, [cmdr, fq].filter(Boolean).join(' '), ord, dir);
+    S.phraseInfo = null;
+    if (S.textPhrase) {      // la frase intera, come scritta, deve comparire nel testo italiano stampato
+      const nq = normTxt(S.textPhrase), cand = res.filter(c => c.text_it);
+      const hit = cand.filter(c => normTxt(c.text_it).includes(nq));
+      S.phraseInfo = { cand: cand.length, hit: hit.length, sample: cand[0] ? String(cand[0].text_it).replace(/\s+/g, ' ').slice(0, 140) : '' };
+      res = hit;
+    }
     if (ownMin() > 0) res = res.filter(c => ownedQty(c) >= ownMin() || Deck.isBasic(c)); // le terre base sono sempre disponibili
     if (seq !== S.searchSeq) return;
     S.results = res; S.shown = 60;
