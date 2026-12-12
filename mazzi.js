@@ -325,41 +325,50 @@ function openModal(id, sec) {
     $('mDel').onclick = () => { Deck.setQty(d, id, sec, 0); save(); render(); closeModal(); };
   }
 }
-// ---- sinergie: cerca nel formato del mazzo le carte che premiano cio' che fa questa carta
-const SYN = {
-  die: { t: 'Premiano le morti', q: '(o:"whenever a creature you control dies" or o:"whenever another creature you control dies" or o:"whenever a creature dies" or o:"whenever this creature or another creature dies" or o:"whenever this creature or another creature you control dies")' },
-  sac: { t: 'Premiano il sacrificio', q: '(o:"whenever you sacrifice" or o:"whenever a player sacrifices" or o:"whenever an opponent sacrifices")' },
-  disc: { t: 'Premiano lo scarto avversario', q: '(o:"whenever an opponent discards" or o:"whenever a player discards")' },
-  spell: { t: 'Premiano istantanei e stregonerie', q: '(o:"whenever you cast an instant or sorcery" or o:"whenever you cast a noncreature spell" or o:"whenever you cast an instant" or o:"whenever you cast a sorcery")' },
-  dmg: { t: 'Premiano i danni', q: '(o:"whenever a source you control deals damage" or o:"whenever a creature you control deals damage" or o:"whenever an opponent is dealt damage" or o:"whenever a player is dealt damage")' },
-  draw: { t: 'Premiano il pescare', q: '(o:"whenever you draw a card" or o:"whenever an opponent draws a card")' },
-  life: { t: 'Premiano il guadagno di vita', q: '(o:"whenever you gain life")' },
-  etb: { t: 'Premiano creature che entrano', q: '(o:"whenever another creature enters" or o:"whenever a creature enters" or o:"whenever a creature you control enters")' },
-  tok: { t: 'Premiano le pedine', q: '(o:"whenever one or more tokens" or o:"whenever a token" or o:"whenever you create a token")' },
-  ctr: { t: 'Premiano i segnalini', q: '(o:"whenever you put one or more" or o:"whenever one or more +1/+1 counters")' },
-  gy: { t: 'Premiano il cimitero', q: '(o:"whenever a card is put into your graveyard" or o:"whenever one or more cards leave your graveyard" or o:"whenever a creature card is put into your graveyard")' },
-};
+// ---- sinergie: per ogni meccanica della carta, due ricerche nel formato del mazzo:
+//  "Chi la premia" (carte con "whenever ...") e "Chi la fa" (carte che producono lo stesso effetto)
+const MECH = [
+  { n: 'Sacrificio', re: /sacrifice/, pay: 'o:"whenever you sacrifice" or o:"whenever a player sacrifices" or o:"whenever an opponent sacrifices"', mk: 'o:"sacrifice a creature" or o:"sacrifice another creature" or o:"sacrifice an artifact"' },
+  { n: 'Morte di creature', re: /\bdies\b|destroy target|destroy all|destroy each|deals? (\d+|x) damage to (any|target|each|up to)|gets? -\d+\/-\d+|-x\/-x|sacrifice/, pay: 'o:"whenever a creature you control dies" or o:"whenever another creature you control dies" or o:"whenever a creature dies" or o:"whenever this creature or another creature dies" or o:"whenever this creature or another creature you control dies"', mk: 'o:"destroy target creature" or o:"target creature gets -" or o:"sacrifice a creature"' },
+  { n: 'Scarto', re: /discard/, pay: 'o:"whenever an opponent discards" or o:"whenever a player discards" or o:"whenever you discard"', mk: 'o:"target opponent discards" or o:"each opponent discards" or o:"target player discards" or o:"discard a card:"' },
+  { n: 'Danni', re: /damage/, pay: 'o:"whenever a source you control deals damage" or o:"whenever a creature you control deals damage" or o:"whenever an opponent is dealt damage" or o:"whenever a player is dealt damage"', mk: 'o:"damage to each opponent" or o:"damage to any target" or o:"damage to each creature"' },
+  { n: 'Pescare', re: /\bdraws?\b/, pay: 'o:"whenever you draw a card" or o:"whenever an opponent draws a card"', mk: 'o:"draw two cards" or o:"draw three cards" or o:"draw a card, then"' },
+  { n: 'Guadagno di vita', re: /gain\w* (\d+|x|that much)? ?life|lifelink/, pay: 'o:"whenever you gain life"', mk: 'o:lifelink or o:"you gain" o:life' },
+  { n: 'Perdita di vita', re: /loses? (\d+|x) life|pay (\d+|x) life/, pay: 'o:"whenever an opponent loses life" or o:"whenever you lose life"', mk: 'o:"each opponent loses" or o:"target opponent loses" or o:"target player loses"' },
+  { n: 'Pedine', re: /\btokens?\b|create/, pay: 'o:"whenever one or more tokens" or o:"whenever a token" or o:"whenever you create a token"', mk: 'o:"create" o:"token"' },
+  { n: 'Segnalini', re: /counters?\b/, pay: 'o:"whenever you put one or more" or o:"whenever one or more +1/+1 counters"', mk: 'o:"+1/+1 counter" or o:"proliferate"' },
+  { n: 'Cimitero', re: /graveyard|\bmill/, pay: 'o:"whenever a creature card is put into your graveyard" or o:"whenever one or more cards leave your graveyard" or o:"whenever a card is put into your graveyard"', mk: 'o:mill or o:"return target creature card from your graveyard"' },
+  { n: 'Entra in campo', re: /enters?\b|put .* onto the battlefield|return .* to the battlefield/, pay: 'o:"whenever another creature enters" or o:"whenever a creature enters" or o:"triggers an additional time"', mk: 'o:"exile target creature you control, then return" or o:"return" o:"to the battlefield" o:"creature you control"' },
+  { n: 'Attacco', re: /\battacks?\b/, pay: 'o:"whenever a creature you control attacks" or o:"whenever you attack"', mk: 'o:"additional combat phase" or o:"attacks each combat" or o:"creatures you control get +"' },
+  { n: 'Terre', re: /\bland\b|landfall|basic land/, pay: 'o:landfall or o:"whenever a land enters"', mk: 'o:"put a land card" or o:"search your library for a basic land" or o:"play an additional land"' },
+  { n: 'Mana / Tesori', re: /add \{|treasure|mana of any/, pay: 'o:"whenever you tap" o:"for mana" or o:"whenever a treasure"', mk: 'o:"create a treasure" or o:"add one mana of any"' },
+  { n: 'Esilio', re: /\bexile\b/, pay: 'o:"whenever a card is put into exile" or o:"whenever one or more cards are put into exile"', mk: 'o:"exile target" or o:"exile the top card"' },
+  { n: 'Artefatti', re: /artifact|equip/, pay: 'o:"whenever an artifact" or o:"whenever you cast an artifact" or o:"artifacts you control"', mk: 'o:"create" o:"artifact" or o:"search your library for an artifact"' },
+  { n: 'Incantesimi lanciati', re: /\bcast\b|copy target|spell/, pay: 'o:"whenever you cast a spell" or o:"whenever you cast a noncreature spell"', mk: 'o:"copy target instant or sorcery" or o:"copy target spell" or o:"cast spells from your graveyard"' },
+];
+const KEYWORDS = ['flying', 'deathtouch', 'trample', 'lifelink', 'haste', 'first strike', 'double strike', 'vigilance', 'menace', 'hexproof', 'indestructible', 'flash', 'reach', 'defender', 'flashback', 'kicker', 'cycling', 'prowess', 'undying', 'persist', 'evolve', 'convoke', 'delirium', 'fear', 'intimidate', 'infect', 'scry', 'surveil', 'explore', 'investigate', 'amass', 'proliferate', 'ward', 'madness', 'morph', 'storm', 'affinity', 'delve', 'populate'];
+function synList(c) {
+  const t = String(c.text || c.text_it || '').toLowerCase(), ty = String(c.type || '').toLowerCase(), out = [];
+  const add = (n, pay, mk) => out.push({ n, pay, mk });
+  MECH.forEach(m => { if (m.re.test(t)) add(m.n, m.pay, m.mk); });
+  if (/instant|sorcery/.test(ty)) add('Istantaneo/Stregoneria', 'o:"whenever you cast an instant or sorcery" or o:"whenever you cast a noncreature spell" or o:"whenever you cast an instant"', 'o:"copy target instant or sorcery" or o:"instant or sorcery card from your graveyard"');
+  KEYWORDS.forEach(k => { if (t.indexOf(k) >= 0) add('Parola chiave: ' + k, 'o:"creatures you control with ' + k + '" or o:"with ' + k + ' you control" or o:"whenever a creature with ' + k + '"', 'o:"gains ' + k + '" or o:"creatures you control have ' + k + '" or o:"gain ' + k + '"'); });
+  const m = (c.type || '').split('—')[1];
+  if (m && /creature|tribal|kindred/i.test(ty)) m.trim().split(/\s+/).filter(x => /^[A-Za-z]+$/.test(x)).slice(0, 3).forEach(x => add('Tipo: ' + x, 'o:"other ' + x + '" or o:"' + x + ' you control" or o:"each ' + x + '" or o:"' + x + ' spell"', 't:' + x.toLowerCase()));
+  return out;
+}
+let SYNQ = [];
 function synButtons(c) {
-  const t = String(c.text || c.text_it || '').toLowerCase(), ty = String(c.type || '').toLowerCase(), k = [];
-  const add = x => { if (k.indexOf(x) < 0) k.push(x); };
-  if (/sacrifice/.test(t)) { add('sac'); add('die'); }
-  if (/\bdies\b|destroy target|destroy all|destroy each|deals? \d+ damage to (any|target|each|up to)|deals? x damage to|gets? -\d+\/-\d+|-x\/-x|exile target creature/.test(t)) add('die');
-  if (/discard/.test(t)) add('disc');
-  if (/instant|sorcery/.test(ty)) add('spell');
-  if (/damage/.test(t)) add('dmg');
-  if (/draw/.test(t)) add('draw');
-  if (/gain\w* \d* ?life|lifelink/.test(t)) add('life');
-  if (/\btokens?\b|create/.test(t)) add('tok');
-  if (/\+1\/\+1 counter/.test(t)) add('ctr');
-  if (/graveyard/.test(t)) add('gy');
-  if (/creature/.test(ty)) add('etb');
-  if (!k.length) { add('spell'); add('die'); add('etb'); }
-  return '<div class="msg" style="margin-top:8px">Cerca sinergie nel formato del mazzo:</div><div class="row" style="margin-top:4px;flex-wrap:wrap;gap:6px">' + k.map(x => '<button class="secondary" data-syn="' + x + '">' + esc(SYN[x].t) + '</button>').join('') + '</div>';
+  const L = synList(c); SYNQ = [];
+  const q = (cond) => '(' + cond + ')';
+  const rows = L.map(m => { const i = SYNQ.length; SYNQ.push(q(m.pay)); SYNQ.push(q(m.mk));
+    return '<div class="row" style="margin-top:4px;gap:6px;align-items:center;flex-wrap:wrap"><span style="min-width:150px">' + esc(m.n) + '</span><button class="secondary" data-syn="' + i + '">Chi la premia</button><button class="secondary" data-syn="' + (i + 1) + '">Chi la fa</button></div>'; }).join('');
+  return '<div class="msg" style="margin-top:8px"><b>Sinergie</b> (cerca nel formato del mazzo; "premia" = carte con «whenever…», "la fa" = carte che producono lo stesso effetto)</div>' + (rows || '<div class="msg">Nessuna meccanica riconosciuta: scrivi la frase nel filtro «testo della carta».</div>');
 }
 document.addEventListener('click', ev => {
   const b = ev.target.closest && ev.target.closest('button[data-syn]'); if (!b) return;
   closeModal(); if ($('searchPanel').hidden) openSearch();
-  $('q').value = SYN[b.dataset.syn].q; $('onlyLegal').checked = true; doSearch();
+  $('q').value = SYNQ[+b.dataset.syn] || ''; $('onlyLegal').checked = true; doSearch();
   $('searchPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
 });
 function closeModal() { $('modal').hidden = true; document.body.classList.remove('noscroll'); }
