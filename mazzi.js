@@ -391,7 +391,7 @@ const normTxt = t => String(t || '').toLowerCase().replace(/[\u2019`]/g, "'").re
 function showSearchDbg() {
   const el = $('searchMsg'); if (!el || !S.dbg || !S.dbg.length) return;
   const seenQ = new Set(), rows = S.dbg.filter(x => !seenQ.has(x.q) && seenQ.add(x.q));
-  const pi = S.phraseInfo ? '<div style="margin-top:4px;font-size:12px;opacity:.85">Controllo della frase sul testo italiano stampato: ' + S.phraseInfo.hit + ' carte su ' + S.phraseInfo.cand + ' candidate con stampa italiana.' + (!S.phraseInfo.hit && S.phraseInfo.sugg.length ? '<br>Nessuna con la frase intera. Frasi pi\u00f9 corte che esistono: ' + S.phraseInfo.sugg.map(x => '<a href="#" data-sugg="' + esc(x.ph) + '">\u00ab' + esc(x.ph) + '\u00bb</a> (' + x.n + ')').join(' \u00b7 ') : (!S.phraseInfo.hit && S.phraseInfo.sample ? ' Esempio di testo italiano: \u00ab' + esc(S.phraseInfo.sample) + '\u2026\u00bb.' : '')) + '</div>' : '';
+  const pi = S.phraseInfo ? '<div style="margin-top:4px;font-size:12px;opacity:.85">Controllo della frase sul testo italiano stampato: ' + S.phraseInfo.hit + ' carte su ' + S.phraseInfo.cand + ' candidate con testo italiano.' + (S.phraseInfo.noText ? ' Altre ' + S.phraseInfo.noText + ' non hanno il testo italiano su Scryfall e non si possono controllare.' : '') + (!S.phraseInfo.hit && S.phraseInfo.sugg.length ? '<br>Nessuna con la frase intera. Frasi pi\u00f9 corte che esistono: ' + S.phraseInfo.sugg.map(x => '<a href="#" data-sugg="' + esc(x.ph) + '">\u00ab' + esc(x.ph) + '\u00bb</a> (' + x.n + ')').join(' \u00b7 ') : (!S.phraseInfo.hit && S.phraseInfo.sample ? ' Esempio di testo italiano: \u00ab' + esc(S.phraseInfo.sample) + '\u2026\u00bb.' : '')) + '</div>' : '';
   el.innerHTML = esc(el.textContent) + pi + '<div style="margin-top:4px;font-size:12px;opacity:.85">Scryfall: ' + rows.map(x =>
     (x.it ? 'stampe italiane ' : 'tutte le carte ') + esc(String(x.total)) + ' \u00b7 <a href="https://scryfall.com/search?q=' + encodeURIComponent(x.q) + '" target="_blank" rel="noopener">apri</a>' + (x.cut ? ' (lette solo le prime pagine)' : '')).join(' \u2014 ') + '</div>';
 }
@@ -662,7 +662,7 @@ async function doSearch() {
           const n = texts.filter(t => t.includes(ph)).length; if (n) sugg.push({ ph, n });
         }
       }
-      S.phraseInfo = { cand: cand.length, hit: hit.length, sugg, sample: cand[0] ? String(cand[0].text_it).replace(/\s+/g, ' ').slice(0, 140) : '' };
+      S.phraseInfo = { cand: cand.length, noText: res.length - cand.length, hit: hit.length, sugg, sample: cand[0] ? String(cand[0].text_it).replace(/\s+/g, ' ').slice(0, 140) : '' };
       res = hit;
     }
     if (ownMin() > 0) res = res.filter(c => ownedQty(c) >= ownMin() || Deck.isBasic(c)); // le terre base sono sempre disponibili
