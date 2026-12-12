@@ -26,9 +26,10 @@ async function searchPages(q, maxPages, order, dir) {
   const p = { q, unique: 'cards', order: order || 'name' }; if (dir) p.dir = dir;
   const params = '?' + new URLSearchParams(p).toString();
   let r = await scry('/cards/search' + params);
-  const data = (r.data || []).slice();
+  const data = (r.data || []).slice(); data.total = r.total_cards || data.length;
   let pages = 1;
   while (r.has_more && r.next_page && pages < maxPages) { r = await scry(r.next_page); data.push(...(r.data || [])); pages++; }
+  data.cut = !!(r.has_more && pages >= maxPages);   // ci sono altre pagine che non abbiamo letto
   return data;
 }
 
@@ -54,14 +55,15 @@ async function searchCards(q, onlyLegal, fmtScry, extra, order, dir) {
   const legal = (onlyLegal && fmtScry ? ' f:' + fmtScry : '') + (extra ? ' ' + extra : '');
   const out = [], seen = new Set();
   const add = list => list.forEach(c => { const s = slim(c); if (!seen.has(s.id)) { seen.add(s.id); out.push(s); } });
-  const queries = [];
+  const queries = []; S.dbg = [];
   const typeEn = !base || /[:=<>!"]/.test(base) ? [] : Deck.typeWordsEn(base);
   if (typeEn.length) queries.push(typeEn.map(t => 't:' + t).join(' ') + legal); // per tipo (es. chierico -> t:cleric)
   queries.push((base + legal).trim());                                          // per nome
   const ru = rulesQueryEn(base); if (ru) queries.push(ru + legal);               // per testo di regolamento (es. sacrifichi permanente -> o:sacrifice o:permanent)
   for (const qq of queries) {
     add(await searchPages(qq + ' lang:it', 4, order, dir));  // stampe italiane (nomi e testi in italiano)
-    add(await searchPages(qq, 4, order, dir));               // tutte le altre carte, anche senza stampa italiana
+    const all = await searchPages(qq, 8, order, dir);        // tutte le altre carte, anche senza stampa italiana
+    add(all); S.dbg.push({ q: qq, total: all.total, cut: all.cut });
   }
   return out;
 }
@@ -337,6 +339,13 @@ async function importList(text, replace) {
   enrichItalian([...new Set(idsAdded)]);
 }
 function say(id, t) { $(id).textContent = t; }
+// controllo della ricerca: quanti risultati dichiara Scryfall e link per aprire la stessa ricerca sul sito
+function showSearchDbg() {
+  const el = $('searchMsg'); if (!el || !S.dbg || !S.dbg.length) return;
+  const seenQ = new Set(), rows = S.dbg.filter(x => !seenQ.has(x.q) && seenQ.add(x.q));
+  el.innerHTML = esc(el.textContent) + '<div style="margin-top:4px;font-size:12px;opacity:.85">Scryfall: ' + rows.map((x, i) =>
+    (rows.length > 1 ? (i === 0 ? 'per nome ' : 'per testo ') : '') + esc(String(x.total)) + ' carte \u00b7 <a href="https://scryfall.com/search?q=' + encodeURIComponent(x.q) + '" target="_blank" rel="noopener">apri</a>' + (x.cut ? ' (lette solo le prime pagine)' : '')).join(' \u2014 ') + '</div>';
+}
 
 
 // ---------- strategia e consigli
@@ -589,7 +598,7 @@ async function doSearch() {
     if (seq !== S.searchSeq) return;
     S.results = res; S.shown = 60;
     say('searchMsg', res.length ? `${res.length} carte trovate${cmdr ? ' (solo possibili comandanti)' : ''}` : (cmdr ? 'Nessun possibile comandante trovato (solo creature leggendarie e simili).' : 'Nessuna carta trovata. Prova con parole diverse o la sintassi di Scryfall.'));
-    renderResults();
+    renderResults(); showSearchDbg();
   } catch (e) { if (seq === S.searchSeq) say('searchMsg', e.message); }
 }
 $('searchForm').onsubmit = ev => { ev.preventDefault(); doSearch(); };
