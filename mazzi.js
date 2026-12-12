@@ -330,10 +330,30 @@ const SYN = {
   die: { t: 'Premiano le morti', q: '(o:"whenever a creature you control dies" or o:"whenever another creature you control dies" or o:"whenever a creature dies" or o:"whenever this creature or another creature dies" or o:"whenever this creature or another creature you control dies")' },
   sac: { t: 'Premiano il sacrificio', q: '(o:"whenever you sacrifice" or o:"whenever a player sacrifices" or o:"whenever an opponent sacrifices")' },
   disc: { t: 'Premiano lo scarto avversario', q: '(o:"whenever an opponent discards" or o:"whenever a player discards")' },
+  spell: { t: 'Premiano istantanei e stregonerie', q: '(o:"whenever you cast an instant or sorcery" or o:"whenever you cast a noncreature spell" or o:"whenever you cast an instant" or o:"whenever you cast a sorcery")' },
+  dmg: { t: 'Premiano i danni', q: '(o:"whenever a source you control deals damage" or o:"whenever a creature you control deals damage" or o:"whenever an opponent is dealt damage" or o:"whenever a player is dealt damage")' },
+  draw: { t: 'Premiano il pescare', q: '(o:"whenever you draw a card" or o:"whenever an opponent draws a card")' },
+  life: { t: 'Premiano il guadagno di vita', q: '(o:"whenever you gain life")' },
+  etb: { t: 'Premiano creature che entrano', q: '(o:"whenever another creature enters" or o:"whenever a creature enters" or o:"whenever a creature you control enters")' },
+  tok: { t: 'Premiano le pedine', q: '(o:"whenever one or more tokens" or o:"whenever a token" or o:"whenever you create a token")' },
+  ctr: { t: 'Premiano i segnalini', q: '(o:"whenever you put one or more" or o:"whenever one or more +1/+1 counters")' },
+  gy: { t: 'Premiano il cimitero', q: '(o:"whenever a card is put into your graveyard" or o:"whenever one or more cards leave your graveyard" or o:"whenever a creature card is put into your graveyard")' },
 };
 function synButtons(c) {
-  // sempre tutti e tre: i dati salvati di alcune carte non hanno il testo, e la ricerca vale comunque
-  const k = ['die', 'sac', 'disc'];
+  const t = String(c.text || c.text_it || '').toLowerCase(), ty = String(c.type || '').toLowerCase(), k = [];
+  const add = x => { if (k.indexOf(x) < 0) k.push(x); };
+  if (/sacrifice/.test(t)) { add('sac'); add('die'); }
+  if (/\bdies\b|destroy target|destroy all|destroy each|deals? \d+ damage to (any|target|each|up to)|deals? x damage to|gets? -\d+\/-\d+|-x\/-x|exile target creature/.test(t)) add('die');
+  if (/discard/.test(t)) add('disc');
+  if (/instant|sorcery/.test(ty)) add('spell');
+  if (/damage/.test(t)) add('dmg');
+  if (/draw/.test(t)) add('draw');
+  if (/gain\w* \d* ?life|lifelink/.test(t)) add('life');
+  if (/\btokens?\b|create/.test(t)) add('tok');
+  if (/\+1\/\+1 counter/.test(t)) add('ctr');
+  if (/graveyard/.test(t)) add('gy');
+  if (/creature/.test(ty)) add('etb');
+  if (!k.length) { add('spell'); add('die'); add('etb'); }
   return '<div class="msg" style="margin-top:8px">Cerca sinergie nel formato del mazzo:</div><div class="row" style="margin-top:4px;flex-wrap:wrap;gap:6px">' + k.map(x => '<button class="secondary" data-syn="' + x + '">' + esc(SYN[x].t) + '</button>').join('') + '</div>';
 }
 document.addEventListener('click', ev => {
