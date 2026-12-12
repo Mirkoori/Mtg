@@ -543,7 +543,7 @@ function filterQuery() {
   const t = $('fType').value; if (t) parts.push('t:' + t);
   if (ADV.rars.size) parts.push('(' + [...ADV.rars].map(r => 'r:' + r).join(' or ') + ')');
   const set = $('fSet').value.trim().replace(/[^A-Za-z0-9]/g, ''); if (set) parts.push('e:' + set);
-  const tx = $('fText').value.trim().replace(/"/g, ''); if (tx) parts.push('o:"' + tx + '"');
+  const tx = $('fText').value.trim().replace(/"/g, ''); if (tx) { const ru = rulesQueryEn(tx); parts.push(ru || 'o:"' + tx + '"'); } // italiano riconosciuto -> parole inglesi, altrimenti frase esatta
   return parts.join(' ');
 }
 function updateFilterBadge() {
