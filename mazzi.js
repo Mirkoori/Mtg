@@ -392,7 +392,8 @@ function showSearchDbg() {
   const el = $('searchMsg'); if (!el || !S.dbg || !S.dbg.length) return;
   const seenQ = new Set(), rows = S.dbg.filter(x => !seenQ.has(x.q) && seenQ.add(x.q));
   const pi = S.phraseInfo ? '<div style="margin-top:4px;font-size:12px;opacity:.85">Controllo della frase sul testo italiano stampato: ' + S.phraseInfo.hit + ' carte su ' + S.phraseInfo.cand + ' candidate con testo italiano.' + (S.phraseInfo.noText ? ' Altre ' + S.phraseInfo.noText + ' non hanno il testo italiano su Scryfall e non si possono controllare.' : '') + (!S.phraseInfo.hit && S.phraseInfo.sugg.length ? '<br>Nessuna con la frase intera. Frasi pi\u00f9 corte che esistono: ' + S.phraseInfo.sugg.map(x => '<a href="#" data-sugg="' + esc(x.ph) + '">\u00ab' + esc(x.ph) + '\u00bb</a> (' + x.n + ')').join(' \u00b7 ') : (!S.phraseInfo.hit && S.phraseInfo.sample ? ' Esempio di testo italiano: \u00ab' + esc(S.phraseInfo.sample) + '\u2026\u00bb.' : '')) + '</div>' : '';
-  el.innerHTML = esc(el.textContent) + pi + '<div style="margin-top:4px;font-size:12px;opacity:.85">Scryfall: ' + rows.map(x =>
+  const nl = S.noLegal ? '<div style="margin-top:4px;font-size:13px"><b>Senza il filtro del formato (' + esc(S.noLegal.fmt) + ') ne trovo ' + S.noLegal.n + '</b>: ' + S.noLegal.names.map(esc).join(', ') + (S.noLegal.n > 6 ? '\u2026' : '') + '. Non sono legali in ' + esc(S.noLegal.fmt) + '. Togli la spunta \u00absolo carte legali nel formato\u00bb per vederle.</div>' : '';
+  el.innerHTML = esc(el.textContent) + nl + pi + '<div style="margin-top:4px;font-size:12px;opacity:.85">Scryfall: ' + rows.map(x =>
     (x.it ? 'stampe italiane ' : 'tutte le carte ') + esc(String(x.total)) + ' \u00b7 <a href="https://scryfall.com/search?q=' + encodeURIComponent(x.q) + '" target="_blank" rel="noopener">apri</a>' + (x.cut ? ' (lette solo le prime pagine)' : '')).join(' \u2014 ') + '</div>';
 }
 
@@ -666,6 +667,12 @@ async function doSearch() {
       res = hit;
     }
     if (ownMin() > 0) res = res.filter(c => ownedQty(c) >= ownMin() || Deck.isBasic(c)); // le terre base sono sempre disponibili
+    S.noLegal = null;
+    if (!res.length && $('onlyLegal').checked && fmtOf(d).scry && !(!q && !fq && ownMin() > 0)) {   // zero risultati con il filtro di formato: provo senza, per dirti se e' quello a escluderle
+      let alt = await searchCards(q, false, fmtOf(d).scry, [cmdr, fq].filter(Boolean).join(' '), ord, dir);
+      if (S.textPhrase) alt = alt.filter(c => c.text_it && normTxt(c.text_it).includes(normTxt(S.textPhrase)));
+      if (alt.length) S.noLegal = { n: alt.length, fmt: fmtOf(d).name, names: alt.slice(0, 6).map(c => nameOf(c)) };
+    }
     if (seq !== S.searchSeq) return;
     S.dbg = dbgRows; S.results = res; S.shown = 60;
     say('searchMsg', res.length ? `${res.length} carte trovate${cmdr ? ' (solo possibili comandanti)' : ''}` : (cmdr ? 'Nessun possibile comandante trovato (solo creature leggendarie e simili).' : 'Nessuna carta trovata. Prova con parole diverse o la sintassi di Scryfall.'));
@@ -755,3 +762,5 @@ document.addEventListener('click', ev => {
   const a = ev.target.closest && ev.target.closest('a[data-sugg]'); if (!a) return;
   ev.preventDefault(); $('fText').value = a.dataset.sugg; filtersChanged();
 });
+// cambiando "solo carte legali nel formato" la ricerca si rifa' da sola
+$('onlyLegal').addEventListener('change', () => filtersChanged());
