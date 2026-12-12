@@ -332,10 +332,8 @@ const SYN = {
   disc: { t: 'Premiano lo scarto avversario', q: '(o:"whenever an opponent discards" or o:"whenever a player discards")' },
 };
 function synButtons(c) {
-  const t = String(c.text || '').toLowerCase(), k = [];
-  if (/sacrifice/.test(t)) { k.push('die'); k.push('sac'); } else if (/\bdies\b/.test(t)) k.push('die');
-  if (/discard/.test(t)) k.push('disc');
-  if (!k.length) return '';
+  // sempre tutti e tre: i dati salvati di alcune carte non hanno il testo, e la ricerca vale comunque
+  const k = ['die', 'sac', 'disc'];
   return '<div class="msg" style="margin-top:8px">Cerca sinergie nel formato del mazzo:</div><div class="row" style="margin-top:4px;flex-wrap:wrap;gap:6px">' + k.map(x => '<button class="secondary" data-syn="' + x + '">' + esc(SYN[x].t) + '</button>').join('') + '</div>';
 }
 document.addEventListener('click', ev => {
