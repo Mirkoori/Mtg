@@ -36,19 +36,27 @@ async function searchPages(q, maxPages, order, dir) {
 // parole di regolamento italiane -> inglese (Scryfall cerca il testo delle carte solo in inglese, con o:)
 const RULES_IT = [['sacrific', 'sacrifice'], ['permanent', 'permanent'], ['pesc', 'draw'], ['scart', 'discard'], ['distrugg', 'destroy'], ['esili', 'exile'], ['neutralizz', 'counter'],
   ['cimiter', 'graveyard'], ['segnalin', 'counter'], ['creatur', 'creature'], ['artefatt', 'artifact'], ['incantesim', 'spell'], ['dann', 'damage'], ['guadagn', 'gain'], ['perd', 'lose'],
-  ['bibliotec', 'library'], ['giocator', 'player'], ['avversar', 'opponent'], ['bersagli', 'target'], ['tappa', 'tap'], ['rubi', 'steal'], ['cerc', 'search'], ['mescol', 'shuffle'], ['vita', 'life'], ['mana', 'mana'], ['cart', 'card'], ['mano', 'hand']];
+  ['bibliotec', 'library'], ['giocator', 'player'], ['avversar', 'opponent'], ['bersagli', 'target'], ['tappa', 'tap'], ['rubi', 'steal'], ['cerc', 'search'], ['mescol', 'shuffle'], ['vita', 'life'], ['mana', 'mana'], ['cart', 'card'], ['mano', 'hand'], ['ogniqual', 'whenever'], ['ogni volta', 'whenever'], ['quando', 'when'], ['ogni', 'each'], ['tutt', 'all'], ['entra', 'enters'], ['battagli', 'battlefield'], ['muor', 'dies'], ['attacc', 'attacks'], ['bloc', 'blocks'], ['pag', 'pay'], ['ritorn', 'return'], ['metti', 'put']];
 const RULES_STOP = new Set(['di', 'un', 'una', 'il', 'la', 'lo', 'le', 'i', 'gli', 'o', 'e', 'del', 'della', 'dei', 'che', 'in', 'a', 'da', 'per', 'tuo', 'tua', 'tuoi', 'tue']);
-function rulesQueryEn(base) {
+const RULES_EN = new Set(RULES_IT.map(r => r[1]).concat(['whenever', 'when', 'each', 'all', 'enters', 'battlefield', 'dies', 'attacks', 'blocks', 'pay', 'return', 'put']));
+// Traduce parole di regolamento italiane in termini Scryfall (o:parola).
+// lenient=false (barra del nome): se c'e' una parola non riconosciuta torna '' (probabilmente e' un nome).
+// lenient=true (campo "testo"): le parole non riconosciute vengono ignorate e segnalate in S.ruleIgnored.
+function rulesQueryEn(base, lenient) {
+  S.ruleIgnored = [];
   if (!base || /[:=<>!"]/.test(base)) return '';
-  const words = base.toLowerCase().split(/\s+/).filter(Boolean), out = [];
+  const words = base.toLowerCase().split(/\s+/).filter(Boolean), out = [], ign = []; let it = false;
   for (const w of words) {
     if (RULES_STOP.has(w)) continue;
-    const hit = RULES_IT.find(([st]) => w.startsWith(st));
-    if (!hit) return '';                       // una parola non riconosciuta: e' piu' probabile che sia un nome
+    const direct = RULES_EN.has(w), hit = direct ? [w, w] : RULES_IT.find(([st]) => w.startsWith(st)); if (hit && !direct) it = true;
+    if (!hit) { if (!lenient) return ''; ign.push(w); continue; }
     if (!out.includes(hit[1])) out.push(hit[1]);
   }
+  if (!out.length || !it) return '';   // testo gia' in inglese (o nessuna parola italiana): si cerca la frase esatta
+  S.ruleIgnored = ign;
   return out.map(t => 'o:' + t).join(' ');
 }
+
 async function searchCards(q, onlyLegal, fmtScry, extra, order, dir) {
   const base = q.trim();
   if (!base && !extra) return [];
@@ -343,7 +351,8 @@ function say(id, t) { $(id).textContent = t; }
 function showSearchDbg() {
   const el = $('searchMsg'); if (!el || !S.dbg || !S.dbg.length) return;
   const seenQ = new Set(), rows = S.dbg.filter(x => !seenQ.has(x.q) && seenQ.add(x.q));
-  el.innerHTML = esc(el.textContent) + '<div style="margin-top:4px;font-size:12px;opacity:.85">Scryfall: ' + rows.map((x, i) =>
+  const ig = S.ruleIgnored && S.ruleIgnored.length ? '<div style="margin-top:4px;font-size:12px;opacity:.85">Parole non riconosciute e ignorate nel testo: ' + esc(S.ruleIgnored.join(', ')) + '</div>' : '';
+  el.innerHTML = esc(el.textContent) + ig + '<div style="margin-top:4px;font-size:12px;opacity:.85">Scryfall: ' + rows.map((x, i) =>
     (rows.length > 1 ? (i === 0 ? 'per nome ' : 'per testo ') : '') + esc(String(x.total)) + ' carte \u00b7 <a href="https://scryfall.com/search?q=' + encodeURIComponent(x.q) + '" target="_blank" rel="noopener">apri</a>' + (x.cut ? ' (lette solo le prime pagine)' : '')).join(' \u2014 ') + '</div>';
 }
 
@@ -552,7 +561,7 @@ function filterQuery() {
   const t = $('fType').value; if (t) parts.push('t:' + t);
   if (ADV.rars.size) parts.push('(' + [...ADV.rars].map(r => 'r:' + r).join(' or ') + ')');
   const set = $('fSet').value.trim().replace(/[^A-Za-z0-9]/g, ''); if (set) parts.push('e:' + set);
-  const tx = $('fText').value.trim().replace(/"/g, ''); if (tx) { const ru = rulesQueryEn(tx); parts.push(ru || 'o:"' + tx + '"'); } // italiano riconosciuto -> parole inglesi, altrimenti frase esatta
+  const tx = $('fText').value.trim().replace(/"/g, ''); if (tx) { const ru = rulesQueryEn(tx, true); parts.push(ru || 'o:"' + tx + '"'); } // italiano riconosciuto -> parole inglesi, altrimenti frase esatta
   return parts.join(' ');
 }
 function updateFilterBadge() {
