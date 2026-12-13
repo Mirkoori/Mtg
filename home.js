@@ -80,6 +80,24 @@ function renderEvents() {
   const card = e => { const d = Math.round((new Date(e.date + 'T12:00:00') - now) / 86400000), dt = new Date(e.date + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'long' });
     return '<a class="evc" href="eventi.html"><div class="dd">' + dt + '</div><b>' + esc(e.title) + '</b><div class="pl">' + esc(e.place || e.type || '') + '</div><span class="cd">' + (d === 0 ? 'oggi' : d === 1 ? 'domani' : 'tra ' + d + ' giorni') + '</span></a>'; };
   $('evRail').innerHTML = up.map(card).join('') + '<a class="evc cta" href="eventi.html"><div>' + (up.length ? '+ Aggiungi evento' : 'Aggiungi una fiera<br>o trova i negozi<br>vicino a te') + '</div></a>';
+  renderOfficial();
+}
+// avviso: prossimi eventi ufficiali Wizards del formato scelto (default Pauper) entro 40 km, nei prossimi 21 giorni
+const FMT_HOME = { PAUPER: 'Pauper', COMMANDER2: 'Commander', STANDARD: 'Standard', MODERN: 'Modern', LEGACY: 'Legacy', SEALED_DECK: 'Sealed', BOOSTER_DRAFT: 'Draft' };
+async function renderOfficial() {
+  const fmt = jget('mtg_evfmt', 'PAUPER'); if (!fmt) return;
+  try {
+    const C = window.Capacitor, B = C && C.isNativePlatform && C.isNativePlatform() ? 'https://mirkoori.github.io/Mtg/' : '';
+    const r = await fetch(B + 'data/eventi.json?t=' + Math.floor(Date.now() / 3600000)); if (!r.ok) return; const d = await r.json();
+    const p = jget('mtg_place', null) || { lat: 44.6471, lon: 10.9252 }, now = Date.now(), lim = now + 21 * 86400000;
+    const rad = x => x * Math.PI / 180, dist = (la, lo) => { const dl = rad(la - p.lat), dn = rad(lo - p.lon), h = Math.sin(dl / 2) ** 2 + Math.cos(rad(p.lat)) * Math.cos(rad(la)) * Math.sin(dn / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
+    const l = (d.events || []).filter(e => e.format === fmt).map(e => { const o = (d.orgs || {})[e.org] || {}, la = o.lat != null ? o.lat : e.lat, lo = o.lng != null ? o.lng : e.lng; return { e, o, km: la == null ? 999 : dist(la, lo), t: new Date(e.start).getTime() }; })
+      .filter(x => x.km <= 40 && x.t >= now - 3 * 3600000 && x.t <= lim).sort((a, b) => a.t - b.t).slice(0, 4);
+    if (!l.length) return;
+    const cards = l.map(x => { const dt = new Date(x.e.start), day = dt.toLocaleDateString('it-IT', { timeZone: x.e.tz, weekday: 'short', day: 'numeric', month: 'long' }), hh = dt.toLocaleTimeString('it-IT', { timeZone: x.e.tz, hour: '2-digit', minute: '2-digit' });
+      return '<a class="evc" href="eventi.html"><div class="dd">' + esc(day) + ' ' + esc(hh) + '</div><b>' + esc(x.e.name) + '</b><div class="pl">' + esc([x.o.name, x.o.city].filter(Boolean).join(', ')) + ' \u00b7 ' + Math.round(x.km) + ' km</div><span class="cd">' + esc(FMT_HOME[fmt] || fmt) + '</span></a>'; }).join('');
+    $('evRail').insertAdjacentHTML('afterbegin', cards);
+  } catch (e) { /* senza dati niente avviso */ }
 }
 function renderConflicts() {
   const cf = Deck.conflicts(jget('mtg_decks', []), jget('mtg_cards', {}), jget('mtg_owned', {}));

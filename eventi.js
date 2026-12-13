@@ -160,6 +160,7 @@ document.addEventListener('click', ev => {
   EV.push({ id: 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title: e.name, date: date, time: hh, type: 'Torneo', place: [o.name, o.city].filter(Boolean).join(', '), link: 'https://locator.wizards.com/search?searchType=magic-events&query=&distance=10&eventId=' + e.id + '&page=1' });
   saveEv(); renderEv(); toast('Salvato nei tuoi eventi');
 });
+$('offAlert').value = jget('mtg_evfmt', 'PAUPER') == null ? '' : jget('mtg_evfmt', 'PAUPER'); $('offAlert').onchange = () => { store.set('mtg_evfmt', JSON.stringify($('offAlert').value)); toast('Avviso salvato'); };
 loadOff();
 renderEv();
 const saved = jget('mtg_place', null); if (saved) { $('pCity').value = saved.name.split(',')[0]; search(saved); }
