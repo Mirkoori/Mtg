@@ -16,13 +16,32 @@ const RECS = [
 // ---------- eventi
 let EV = jget('mtg_events', []);
 const saveEv = () => store.set('mtg_events', JSON.stringify(EV));
+// ---------- condivisione
+async function doShare(text, title) {
+  const Cap = window.Capacitor;
+  try {
+    if (Cap && Cap.isNativePlatform && Cap.isNativePlatform() && Cap.Plugins && Cap.Plugins.Share) { await Cap.Plugins.Share.share({ title: title || 'Evento Magic', text: text, dialogTitle: 'Condividi' }); return; }
+    if (navigator.share) { await navigator.share({ title: title || 'Evento Magic', text: text }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text); toast('Testo copiato: incollalo dove vuoi'); } catch (e) { prompt('Copia il testo:', text); }
+}
+const dayLong = (d, tz) => d.toLocaleDateString('it-IT', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long' });
+function offText(e) {
+  const o = offOrg(e), dt = new Date(e.start), hh = dt.toLocaleTimeString('it-IT', { timeZone: e.tz, hour: '2-digit', minute: '2-digit' }), addr = e.addr || o.address || '';
+  return '\uD83C\uDCCF ' + e.name + ' (' + fmtName(e.format) + ')\n\uD83D\uDCC5 ' + dayLong(dt, e.tz) + ', ore ' + hh + '\n\uD83D\uDCCD ' + [o.name, o.city].filter(Boolean).join(', ') + (addr ? ' \u2014 ' + addr : '') +
+    (e.cost ? '\n\uD83D\uDCB6 ' + (e.cost / 100).toFixed(2).replace('.', ',') + ' \u20ac' : '') + '\n\uD83D\uDD17 https://locator.wizards.com/search?searchType=magic-events&query=&distance=10&eventId=' + e.id + '&page=1';
+}
+function myText(e) {
+  const d = new Date(e.date + 'T12:00:00'), link = safeUrl(e.link);
+  return '\uD83C\uDCCF ' + e.title + (e.type ? ' (' + e.type + ')' : '') + '\n\uD83D\uDCC5 ' + d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }) + (e.time ? ', ore ' + e.time : '') + (e.place ? '\n\uD83D\uDCCD ' + e.place : '') + (link ? '\n\uD83D\uDD17 ' + link : '');
+}
 function evHtml(e) {
   const d = new Date(e.date + 'T12:00:00'), diff = dayDiff(e.date);
   const cd = diff === 0 ? 'oggi' : diff === 1 ? 'domani' : diff > 1 ? 'tra ' + diff + ' giorni' : '';
   const link = safeUrl(e.link);
   return '<div class="ev"><div class="dt"><b>' + d.getDate() + '</b><span>' + d.toLocaleDateString('it-IT', { month: 'short' }) + '</span></div><div><div class="t">' + esc(e.title) + (cd ? '<span class="cd">' + cd + '</span>' : '') + '</div>' +
     '<div class="s"><span class="tag">' + esc(e.type || 'Altro') + '</span>' + (e.time ? esc(e.time) + ' · ' : '') + esc(e.place || '') + (link ? ' · <a href="' + esc(link) + '" target="_blank" rel="noopener" style="color:#e6bd6a">link</a>' : '') + '</div></div>' +
-    '<button class="secondary" data-del="' + esc(e.id) + '" style="background:transparent;color:#e6bd6a;padding:4px 10px" aria-label="Elimina">&times;</button></div>';
+    '<div style="display:flex;gap:4px"><button class="secondary" data-myshare="' + esc(e.id) + '" style="background:transparent;color:#e6bd6a;padding:4px 10px" aria-label="Condividi">Condividi</button><button class="secondary" data-del="' + esc(e.id) + '" style="background:transparent;color:#e6bd6a;padding:4px 10px" aria-label="Elimina">&times;</button></div></div>';
 }
 function renderEv() {
   const up = EV.filter(e => dayDiff(e.date) >= 0).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
@@ -127,7 +146,7 @@ function offHtml(e, i) {
     '<div class="s"><span class="tag">' + esc(fmtName(e.format) || 'Evento') + '</span>' + esc(wd) + ' ' + esc(hh) + cost + kmt + '</div>' +
     '<div class="s">' + esc(where) + (addr ? ' &middot; ' + esc(addr) : '') + '</div>' + (e.desc ? '<details><summary>Dettagli</summary><div class="s">' + esc(e.desc) + '</div></details>' : '') +
     '<div class="s"><a href="' + esc(loc) + '" target="_blank" rel="noopener">Scheda Wizards</a> &middot; <a href="' + esc(map) + '" target="_blank" rel="noopener">Mappa</a>' + (web ? ' &middot; <a href="' + esc(web) + '" target="_blank" rel="noopener">Sito del negozio</a>' : '') + ' &middot; <a href="' + esc(more) + '" target="_blank" rel="noopener">Altre info</a></div></div>' +
-    '<button class="secondary" data-offadd="' + i + '" style="background:transparent;color:#e6bd6a;padding:4px 10px" aria-label="Salva nei miei eventi">+</button></div>';
+    '<div style="display:flex;flex-direction:column;gap:4px"><button class="secondary" data-offshare="' + i + '" style="background:transparent;color:#e6bd6a;padding:4px 10px" aria-label="Condividi">Condividi</button><button class="secondary" data-offadd="' + i + '" style="background:transparent;color:#e6bd6a;padding:4px 10px" aria-label="Salva nei miei eventi">+ Salva</button></div></div>';
 }
 function renderOff() {
   if (!OFF) return;
@@ -152,6 +171,8 @@ async function loadOff() {
 $('offQ').oninput = () => { offShown = 30; renderOff(); };
 $('offMore').onclick = () => { offShown += 30; renderOff(); };
 document.addEventListener('click', ev => {
+  const sh = ev.target.closest('[data-offshare]'); if (sh) { const e = (window.__off || [])[+sh.dataset.offshare]; if (e) doShare(offText(e), e.name); return; }
+  const ms = ev.target.closest('[data-myshare]'); if (ms) { const e = EV.find(x => x.id === ms.dataset.myshare); if (e) doShare(myText(e), e.title); return; }
   const b = ev.target.closest('[data-offadd]'); if (!b) return;
   const e = (window.__off || [])[+b.dataset.offadd]; if (!e) return; const o = offOrg(e);
   const hh = new Date(e.start).toLocaleTimeString('it-IT', { timeZone: e.tz, hour: '2-digit', minute: '2-digit' });
@@ -164,3 +185,6 @@ $('offAlert').value = jget('mtg_evfmt', 'PAUPER') == null ? '' : jget('mtg_evfmt
 loadOff();
 renderEv();
 const saved = jget('mtg_place', null); if (saved) { $('pCity').value = saved.name.split(',')[0]; search(saved); }
+
+$('offShareAll').onclick = () => { const l = (window.__off || []).slice(0, 10); if (!l.length) return toast('Nessun evento da condividere'); doShare('Eventi Magic (' + l.length + ')\n\n' + l.map(offText).join('\n\n'), 'Eventi Magic'); };
+$('myShareAll').onclick = () => { const up = EV.filter(e => dayDiff(e.date) >= 0).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))); if (!up.length) return toast('Nessun evento da condividere'); doShare('I miei eventi Magic\n\n' + up.map(myText).join('\n\n'), 'I miei eventi'); };
