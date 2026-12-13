@@ -46,13 +46,14 @@
     <div class="msg" id="offInfo">Carico gli eventi&hellip;</div>
     <div class="grid" style="margin-top:8px">
       <label class="f">Formato<select id="offFmt"><option value="">Tutti</option></select></label>
-      <label class="f">Negozio o citt&agrave;<select id="offOrg"><option value="">Tutti</option></select></label>
+      <label class="f">Negozio o citt&agrave;<input type="text" id="offOrg" list="offOrgList" placeholder="es. Modena" autocomplete="off"><datalist id="offOrgList"></datalist></label>
       <label class="f">Cerca nel nome<input type="text" id="offQ" placeholder="es. Friday Night, Prerelease" autocomplete="off"></label>
       <label class="f">Distanza<select id="offKm"><option value="15">Entro 15 km</option><option value="30">Entro 30 km</option><option value="60" selected>Entro 60 km</option><option value="1000">Tutta la zona (160 km)</option></select></label>
       <label class="f">Quando<select id="offWhen"><option value="7">Prossimi 7 giorni</option><option value="30" selected>Prossimi 30 giorni</option><option value="120">Tutti (120 giorni)</option></select></label>
     </div>
     <label class="f" style="margin-top:8px">Avviso in Home per il formato<select id="offAlert"><option value="PAUPER">Pauper</option><option value="COMMANDER2">Commander</option><option value="STANDARD">Standard</option><option value="MODERN">Modern</option><option value="LEGACY">Legacy</option><option value="SEALED_DECK">Sealed</option><option value="BOOSTER_DRAFT">Draft</option><option value="">Nessun avviso</option></select></label>
     <div class="msg">In Home compaiono i prossimi eventi di quel formato entro 40 km nei prossimi 21 giorni.</div>
+    <div id="offStores"></div>
     <div id="offList"></div>
     <div class="row"><button id="offShareAll" class="secondary" style="background:transparent;color:#e6bd6a">Condividi questo elenco (primi 10)</button></div>
     <div class="row"><button id="offMore" class="secondary" hidden style="background:transparent;color:#e6bd6a">Mostra altri</button></div>
@@ -114,6 +115,6 @@
 <script src="config.js?v=2"></script>
 <script src="sync.js?v=9"></script>
 <script src="scry.js?v=10"></script>
-<script src="eventi.js?v=5"></script>
+<script src="eventi.js?v=7"></script>
 </body>
 </html>
