@@ -29,7 +29,7 @@ async function get(u) { const r = await fetch(u, { headers: H }); if (!r.ok) thr
     catch (e) { console.log('negozio ' + id + ': ' + e.message); }
     await sleep(250);
   }
-  const events = [...ev.values()].map(e => ({ id: e.eventId, org: e.organizationId || '', name: e.name || '', format: e.format || '', start: e.startDatetime || '', tz: e.timeZone || 'Europe/Rome', cost: e.cost == null ? null : e.cost, addr: e.streetAddress || '', status: e.status || '', tags: Array.isArray(e.tags) ? e.tags : [] }))
+  const events = [...ev.values()].filter(e => !e.isOnline).map(e => ({ id: e.eventId, org: e.organizationId || '', name: e.name || '', format: e.format || '', start: e.startDatetime || '', tz: e.timeZone || 'Europe/Rome', cost: e.cost == null ? null : e.cost, addr: e.streetAddress || '', status: e.status || '', desc: String(e.description || '').replace(/\s+/g, ' ').trim().slice(0, 220), cur: e.currency || '', cap: e.capacity || 0, lat: e.latitude != null ? e.latitude : null, lng: e.longitude != null ? e.longitude : null, tags: Array.isArray(e.tags) ? e.tags : [] }))
     .filter(e => e.start && !/cancel/i.test(e.status)).sort((a, b) => a.start.localeCompare(b.start));
   fs.mkdirSync('data', { recursive: true });
   fs.writeFileSync('data/eventi.json', JSON.stringify({ updated: new Date().toISOString(), source: 'Wizards Event Locator', centers: CENTRI, events, orgs }));

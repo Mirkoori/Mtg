@@ -74,7 +74,7 @@ function renderShops(list, place) {
       '<div class="msg"><a href="https://www.google.com/maps/dir/?api=1&destination=' + s.lat + ',' + s.lon + '" target="_blank" rel="noopener">Indicazioni</a>' + (w ? ' · <a href="' + esc(w) + '" target="_blank" rel="noopener">Sito</a>' : '') + '</div></div></div>'; }).join('');
 }
 async function search(place) {
-  store.set('mtg_place', JSON.stringify(place)); $('pCity').value = place.name.split(',')[0];
+  store.set('mtg_place', JSON.stringify(place)); if (typeof renderOff === 'function') renderOff(); $('pCity').value = place.name.split(',')[0];
   $('pMsg').className = 'msg'; $('pMsg').textContent = 'Cerco i negozi…'; $('shops').innerHTML = ''; $('pFind').disabled = true; $('pGeo').disabled = true;
   try { renderShops(await findShops(place, +$('pKm').value), place); }
   catch (e) { $('pMsg').className = 'msg err'; $('pMsg').textContent = 'Non riesco a cercare ora (' + (e.message || e) + '). Riprova tra poco.'; }
@@ -96,31 +96,36 @@ $('pKm').onchange = () => { const p = jget('mtg_place', null); if (p) search(p);
 // ---------- eventi ufficiali Wizards (data/eventi.json, aggiornato ogni giorno da GitHub Actions)
 const CAP = window.Capacitor, BASE = CAP && CAP.isNativePlatform && CAP.isNativePlatform() ? 'https://mirkoori.github.io/Mtg/' : '';
 let OFF = null, offShown = 30;
-const fmtName = f => String(f || '').toLowerCase().replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+const FMT_IT = { PAUPER: 'Pauper', COMMANDER2: 'Commander', COMMANDER: 'Commander', STANDARD: 'Standard', MODERN: 'Modern', LEGACY: 'Legacy', PIONEER: 'Pioneer', VINTAGE: 'Vintage', SEALED_DECK: 'Sealed', BOOSTER_DRAFT: 'Draft', OTHER: 'Altro' };
+const fmtName = f => FMT_IT[f] || String(f || '').toLowerCase().replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+const MODENA = { lat: 44.6471, lon: 10.9252, name: 'Modena' };
+const offCenter = () => jget('mtg_place', null) || MODENA;
+function offKm(e) { const o = offOrg(e), la = o.lat != null ? o.lat : e.lat, lo = o.lng != null ? o.lng : e.lng; return la == null || lo == null ? null : km(offCenter(), { lat: la, lon: lo }); }
 function offOrg(e) { return (OFF.orgs && OFF.orgs[e.org]) || {}; }
 function offFiltered() {
-  const fmt = $('offFmt').value, org = $('offOrg').value, q = $('offQ').value.trim().toLowerCase(), days = +$('offWhen').value;
+  const fmt = $('offFmt').value, org = $('offOrg').value, q = $('offQ').value.trim().toLowerCase(), days = +$('offWhen').value, maxKm = +$('offKm').value;
   return OFF.events.filter(e => {
+    const k = offKm(e); if (k != null && k > maxKm) return false;
     const d = dayDiff(e.start.slice(0, 10)); if (d < 0 || d > days) return false;
     const o = offOrg(e);
     if (fmt && e.format !== fmt) return false;
     if (org && (o.name || '') + '|' + (o.city || '') !== org) return false;
     if (q && (e.name + ' ' + (o.name || '') + ' ' + (o.city || '')).toLowerCase().indexOf(q) < 0) return false;
     return true;
-  });
+  }).sort((a, b) => a.start.localeCompare(b.start) || (offKm(a) || 0) - (offKm(b) || 0));
 }
 function offHtml(e, i) {
   const o = offOrg(e), dt = new Date(e.start);
   const day = dt.toLocaleDateString('it-IT', { timeZone: e.tz, day: 'numeric' }), mon = dt.toLocaleDateString('it-IT', { timeZone: e.tz, month: 'short' }), wd = dt.toLocaleDateString('it-IT', { timeZone: e.tz, weekday: 'short' });
   const hh = dt.toLocaleTimeString('it-IT', { timeZone: e.tz, hour: '2-digit', minute: '2-digit' });
   const where = [o.name, o.city].filter(Boolean).join(', '), addr = e.addr || o.address || '';
-  const cost = e.cost ? ' &middot; ' + (e.cost / 100).toFixed(2).replace('.', ',') + ' €' : '';
+  const cost = e.cost ? ' &middot; ' + (e.cost / 100).toFixed(2).replace('.', ',') + ' €' : '', kmv = offKm(e), kmt = kmv == null ? '' : ' &middot; ' + (kmv < 10 ? kmv.toFixed(1) : Math.round(kmv)) + ' km';
   const map = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent((addr || where || '') + (o.lat != null ? '' : ''));
   const loc = 'https://locator.wizards.com/search?searchType=magic-events&query=&distance=10&eventId=' + encodeURIComponent(e.id) + '&page=1';
   const web = safeUrl(o.web), more = 'https://www.google.com/search?q=' + encodeURIComponent((o.name || '') + ' ' + (o.city || '') + ' eventi magic');
   return '<div class="ev"><div class="dt"><b>' + esc(day) + '</b><span>' + esc(mon) + '</span></div><div><div class="t">' + esc(e.name) + '</div>' +
-    '<div class="s"><span class="tag">' + esc(fmtName(e.format) || 'Evento') + '</span>' + esc(wd) + ' ' + esc(hh) + cost + '</div>' +
-    '<div class="s">' + esc(where) + (addr ? ' &middot; ' + esc(addr) : '') + '</div>' +
+    '<div class="s"><span class="tag">' + esc(fmtName(e.format) || 'Evento') + '</span>' + esc(wd) + ' ' + esc(hh) + cost + kmt + '</div>' +
+    '<div class="s">' + esc(where) + (addr ? ' &middot; ' + esc(addr) : '') + '</div>' + (e.desc ? '<details><summary>Dettagli</summary><div class="s">' + esc(e.desc) + '</div></details>' : '') +
     '<div class="s"><a href="' + esc(loc) + '" target="_blank" rel="noopener">Scheda Wizards</a> &middot; <a href="' + esc(map) + '" target="_blank" rel="noopener">Mappa</a>' + (web ? ' &middot; <a href="' + esc(web) + '" target="_blank" rel="noopener">Sito del negozio</a>' : '') + ' &middot; <a href="' + esc(more) + '" target="_blank" rel="noopener">Altre info</a></div></div>' +
     '<button class="secondary" data-offadd="' + i + '" style="background:transparent;color:#e6bd6a;padding:4px 10px" aria-label="Salva nei miei eventi">+</button></div>';
 }
@@ -140,10 +145,10 @@ async function loadOff() {
   evs.forEach(e => { const o = offOrg(e); if (o.name) og.set(o.name + '|' + (o.city || ''), o.name + (o.city ? ' (' + o.city + ')' : '')); });
   $('offFmt').innerHTML = '<option value="">Tutti</option>' + fm.map(f => '<option value="' + esc(f) + '">' + esc(fmtName(f)) + '</option>').join('');
   $('offOrg').innerHTML = '<option value="">Tutti</option>' + [...og.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(x => '<option value="' + esc(x[0]) + '">' + esc(x[1]) + '</option>').join('');
-  $('offInfo').textContent = evs.length + ' eventi nei prossimi 120 giorni, entro circa 160 km da Modena. Dati del Locator di Wizards, aggiornati il ' + new Date(OFF.updated).toLocaleDateString('it-IT') + '.';
+  $('offInfo').textContent = evs.length + ' eventi nei prossimi 120 giorni, nella zona (fino a 160 km da Modena), distanze da ' + offCenter().name.split(',')[0] + '. Dati del Locator di Wizards, aggiornati il ' + new Date(OFF.updated).toLocaleDateString('it-IT') + '.';
   renderOff();
 }
-['offFmt', 'offOrg', 'offWhen'].forEach(i => { $(i).onchange = () => { offShown = 30; renderOff(); }; });
+['offFmt', 'offOrg', 'offWhen', 'offKm'].forEach(i => { $(i).onchange = () => { offShown = 30; renderOff(); }; });
 $('offQ').oninput = () => { offShown = 30; renderOff(); };
 $('offMore').onclick = () => { offShown += 30; renderOff(); };
 document.addEventListener('click', ev => {
