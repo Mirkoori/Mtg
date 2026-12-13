@@ -41,6 +41,19 @@
   <h1>Eventi e negozi</h1>
   <p class="lead">Fiere, tornei e serate di scambio, e i negozi di carte vicino a te.</p>
 
+  <section class="panel" id="offBox">
+    <h2>Eventi ufficiali Wizards vicino a Modena</h2>
+    <div class="msg" id="offInfo">Carico gli eventi&hellip;</div>
+    <div class="grid" style="margin-top:8px">
+      <label class="f">Formato<select id="offFmt"><option value="">Tutti</option></select></label>
+      <label class="f">Negozio o citt&agrave;<select id="offOrg"><option value="">Tutti</option></select></label>
+      <label class="f">Cerca nel nome<input type="text" id="offQ" placeholder="es. Friday Night, Prerelease" autocomplete="off"></label>
+      <label class="f">Quando<select id="offWhen"><option value="7">Prossimi 7 giorni</option><option value="30" selected>Prossimi 30 giorni</option><option value="120">Tutti (120 giorni)</option></select></label>
+    </div>
+    <div id="offList"></div>
+    <div class="row"><button id="offMore" class="secondary" hidden style="background:transparent;color:#e6bd6a">Mostra altri</button></div>
+  </section>
+
   <section class="panel">
     <h2>I miei eventi</h2>
     <div id="evList"></div>
@@ -96,6 +109,6 @@
 <script src="config.js?v=2"></script>
 <script src="sync.js?v=9"></script>
 <script src="scry.js?v=10"></script>
-<script src="eventi.js?v=1"></script>
+<script src="eventi.js?v=2"></script>
 </body>
 </html>
