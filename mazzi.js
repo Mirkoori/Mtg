@@ -131,8 +131,27 @@ function visibleSections(d) {
   return SEC_ORDER.filter(s => (s !== 'commander' || f.commander) && (s !== 'side' || f.side > 0));
 }
 
+// cerca tra TUTTE le carte che possiedi (a gruppi di nomi), con gli stessi filtri; 3 richieste alla volta
+async function ownedChunks(q, legalOn, fscry, extra, ord, dir, seq) {
+  const names = Object.entries(S.owned).filter(([k, n]) => n >= ownMin() && !/^(snow-covered )?(plains|island|swamp|mountain|forest)$|^wastes$/.test(k)).map(([k]) => k).concat(['plains', 'island', 'swamp', 'mountain', 'forest']);
+  if (names.length <= 5) { say('searchMsg', 'Non risultano carte con questa quantit\u00e0 nella tua collezione.'); return null; }
+  const chunks = []; for (let i = 0; i < names.length; i += 25) chunks.push('(' + names.slice(i, i + 25).map(n => '!"' + n.replace(/"/g, '') + '"').join(' or ') + ')');
+  const out = [], seenIds = new Set(), dbg = []; let done = 0, next = 0;
+  const worker = async () => {
+    while (next < chunks.length && seq === S.searchSeq) {
+      const my = next++;
+      const part = await searchCards(q, legalOn, fscry, [extra, chunks[my]].filter(Boolean).join(' '), ord, dir);
+      part.forEach(c => { if (!seenIds.has(c.id)) { seenIds.add(c.id); out.push(c); } });
+      (part.dbg || []).forEach(x => dbg.push(x)); done++;
+      say('searchMsg', 'Cerco tra le tue carte\u2026 ' + Math.min(done * 25, names.length) + ' di ' + names.length + ' nomi');
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  if (seq !== S.searchSeq) return null;
+  out.dbg = dbg; return out;
+}
 const ownMin = () => +($('fOwned') && $('fOwned').value) || 0;
-function ownedQty(c) { return S.owned[(c.name || '').toLowerCase()] || 0; }
+function ownedQty(c) { const n = (c.name || '').toLowerCase(); return S.owned[n] || S.owned[n.split(' // ')[0]] || 0; }
 
 const viewId = () => { const x = /^#d=(.+)$/.exec(location.hash); return x ? decodeURIComponent(x[1]) : ''; };
 const artOf = u => u ? String(u).replace(/\/(small|normal|large|png|border_crop)\//, '/art_crop/') : '';
@@ -684,19 +703,15 @@ async function doSearch() {
     const cmdr = $('target').value === 'commander' ? (fmtOf(d).scry === 'brawl' ? 'is:brawler' : 'is:commander') : '';
     const [ord, dir] = ORDERS[$('fOrder').value] || ORDERS.name;
     let res;
-    if (!q && !fq && ownMin() > 0) {
-      // nessun nome ne' filtro: parto dalle carte che possiedi nella quantita' scelta, a gruppi di nomi
-      const names = Object.entries(S.owned).filter(([k, n]) => n >= ownMin() && !/^(snow-covered )?(plains|island|swamp|mountain|forest)$|^wastes$/.test(k)).map(([k]) => k).slice(0, 300).concat(['plains', 'island', 'swamp', 'mountain', 'forest']);
-      if (!names.length) { say('searchMsg', 'Non risultano carte con questa quantit\u00e0 nella tua collezione.'); return; }
-      res = []; const seenIds = new Set();
-      for (let i = 0; i < names.length; i += 20) {
-        const chunk = '(' + names.slice(i, i + 20).map(n => '!"' + n.replace(/"/g, '') + '"').join(' or ') + ')';
-        const part = await searchCards('', $('onlyLegal').checked, fmtOf(d).scry, [cmdr, chunk].filter(Boolean).join(' '), ord, dir);
-        part.forEach(c => { if (!seenIds.has(c.id)) { seenIds.add(c.id); res.push(c); } });
-        if (seq !== S.searchSeq) return;
-        say('searchMsg', 'Cerco\u2026 ' + Math.min(i + 20, names.length) + ' di ' + names.length + ' nomi');
-      }
-    } else res = await searchCards(q, $('onlyLegal').checked, fmtOf(d).scry, [cmdr, fq].filter(Boolean).join(' '), ord, dir);
+    const legalOn = $('onlyLegal').checked, fscry = fmtOf(d).scry;
+    if (ownMin() > 0) {
+      if (q || fq) {
+        res = await searchCards(q, legalOn, fscry, [cmdr, fq].filter(Boolean).join(' '), ord, dir);
+        // se Scryfall ha piu' risultati di quelli letti (8 pagine), le carte che possiedi in fondo alla lista non arriverebbero mai: ripartire dai tuoi nomi
+        if (res.dbg && res.dbg.some(x => x.cut)) res = await ownedChunks(q, legalOn, fscry, [cmdr, fq].filter(Boolean).join(' '), ord, dir, seq);
+      } else res = await ownedChunks(q, legalOn, fscry, cmdr, ord, dir, seq);
+      if (!res) return;
+    } else res = await searchCards(q, legalOn, fscry, [cmdr, fq].filter(Boolean).join(' '), ord, dir);
     const dbgRows = res.dbg || []; S.phraseInfo = null;
     if (S.textPhrase) {      // la frase intera, come scritta, deve comparire nel testo italiano stampato
       const nq = normTxt(S.textPhrase), cand = res.filter(c => c.text_it);
