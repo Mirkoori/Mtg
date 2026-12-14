@@ -332,10 +332,38 @@ function showModal(x) {
       <p class="otext">${esc(textIt || textEn).replace(/\n/g, '<br>')}</p>
       ${textIt && textEn ? `<details><summary>Testo inglese</summary><p class="otext">${esc(textEn).replace(/\n/g, '<br>')}</p></details>` : ''}
       <div class="meta">${esc(c.rarity)}${c.eur ? ' &middot; ' + money(c.eur) : ''}${c.eurFoil ? ' (foil ' + money(c.eurFoil) + ')' : ''}</div>
-      <div class="meta"><b>Ne hai ${same.reduce((a, y) => a + y.qty, 0)}</b></div>${prints}<div class="meta"><a href="vendi.html">Vai alla pagina Vendi</a>${Object.keys(SELL).length ? ' (' + Object.keys(SELL).length + ' righe in lista)' : ''}</div>
+      <div class="meta"><b>Ne hai ${same.reduce((a, y) => a + y.qty, 0)}</b></div>${addDeckHtml()}${prints}<div class="meta"><a href="vendi.html">Vai alla pagina Vendi</a>${Object.keys(SELL).length ? ' (' + Object.keys(SELL).length + ' righe in lista)' : ''}</div>
     </div>`;
   $('modal').hidden = false; document.body.classList.add('noscroll');
 }
+// ---------- aggiungi la carta a un mazzo
+function decksNow() { try { return JSON.parse(store.get('mtg_decks') || '[]'); } catch (e) { return []; } }
+function addDeckHtml() {
+  const ds = decksNow(); if (!ds.length) return '<div class="meta">Non hai ancora mazzi: creane uno in <a href="mazzi.html">Mazzi</a>.</div>';
+  const cur = store.get('mtg_cur') || '';
+  return '<div class="sellrow" style="flex-wrap:wrap;gap:6px"><span><b>Aggiungi a un mazzo</b></span><select id="adDeck" style="padding:4px 6px;font-size:13px;border-radius:6px">' + ds.map(d => '<option value="' + esc(d.id) + '"' + (d.id === cur ? ' selected' : '') + '>' + esc(d.name) + '</option>').join('') +
+    '</select><select id="adSec" style="padding:4px 6px;font-size:13px;border-radius:6px"><option value="auto">Sezione automatica</option><option value="commander">Comandante</option><option value="side">Sideboard</option></select><button class="secondary" id="adGo">Aggiungi</button></div>';
+}
+document.addEventListener('click', ev => {
+  if (!ev.target.closest || !ev.target.closest('#adGo')) return;
+  const x = openX; if (!x) return; const c = cardOf(x);
+  const ds = decksNow(), d = ds.find(z => z.id === $('adDeck').value); if (!d) return toast('Scegli un mazzo');
+  const F = Deck.FORMATS[d.format] || Deck.FORMATS.pioneer; let sec = $('adSec').value;
+  if (sec === 'auto') sec = Deck.classify(c);
+  if (sec === 'side' && !F.side) sec = Deck.classify(c);
+  if (sec === 'commander' && !F.commander) sec = Deck.classify(c);
+  if (sec === 'commander') {
+    if (Deck.count(d, 'commander') >= 2) return toast('Quel mazzo ha gi\u00e0 il comandante');
+    if (d.cards.some(e => e.section === 'commander' && e.id === c.id)) return toast('Gi\u00e0 comandante');
+  }
+  let cards = {}; try { cards = JSON.parse(store.get('mtg_cards') || '{}'); } catch (e) { }
+  cards[c.id] = Object.assign(cards[c.id] || {}, c);
+  Deck.addCard(d, c.id, sec, 1);
+  const tot = d.cards.filter(e => e.id === c.id && e.section !== 'commander').reduce((a, e) => a + e.qty, 0), have = same_qty(c);
+  store.set('mtg_decks', JSON.stringify(ds)); store.set('mtg_cards', JSON.stringify(cards)); store.set('mtg_cur', d.id);
+  toast(nameOf(x) + ' \u2192 ' + d.name + ' (' + Deck.SECTIONS[sec] + ')' + (!Deck.isBasic(c) && tot > have ? ' \u2014 oltre le copie che possiedi' : ''));
+});
+const same_qty = c => items().filter(y => cardOf(y).id === c.id).reduce((a, y) => a + y.qty, 0);
 const closeModal = () => { $('modal').hidden = true; document.body.classList.remove('noscroll'); };
 
 // ---------- esportazione CSV (Cardsphere e simili)
