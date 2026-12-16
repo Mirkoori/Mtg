@@ -167,6 +167,43 @@ function renderList() {
   }).join('');
   $('emptyList').hidden = S.decks.length > 0;
 }
+// ---------- disponibilita' su MTG Arena (Scryfall: game:arena), con cache nel dispositivo
+const ARENA_TTL = 7 * 86400000;
+let ARENA = jget('mtg_arena', {}), arenaBusy = false, arenaErr = '';
+const arenaKey = c => String((c && c.name) || '').toLowerCase();
+const arenaNo = c => !Deck.isBasic(c) && ARENA[arenaKey(c)] && ARENA[arenaKey(c)][0] === 0;
+function arenaCards(d) { const seen = new Set(), out = []; d.cards.forEach(e => { const c = S.cards[e.id]; if (!c || Deck.isBasic(c) || seen.has(e.id)) return; seen.add(e.id); out.push(c); }); return out; }
+async function arenaRefresh(d, force) {
+  if (arenaBusy) return; const now = Date.now();
+  const todo = arenaCards(d).filter(c => force || !ARENA[arenaKey(c)] || now - ARENA[arenaKey(c)][1] > ARENA_TTL);
+  if (!todo.length) { renderArenaBox(d); return; }
+  arenaBusy = true; arenaErr = ''; renderArenaBox(d);
+  try {
+    for (let i = 0; i < todo.length; i += 20) {
+      const part = todo.slice(i, i + 20);
+      const q = '(' + part.map(c => '!"' + c.name.replace(/"/g, '') + '"').join(' or ') + ') game:arena';
+      const r = await scry('/cards/search?' + new URLSearchParams({ q, unique: 'cards' }).toString());
+      const yes = new Set(); (r.data || []).forEach(x => { yes.add(String(x.name).toLowerCase()); yes.add(String(x.name).toLowerCase().split(' // ')[0]); });
+      part.forEach(c => { const k = arenaKey(c); ARENA[k] = [yes.has(k) || yes.has(k.split(' // ')[0]) ? 1 : 0, now]; });
+      store.set('mtg_arena', JSON.stringify(ARENA));
+    }
+  } catch (e) { arenaErr = e.message || 'Scryfall non risponde'; }
+  arenaBusy = false; if (deck() && deck().id === d.id) { renderArenaBox(d); renderSections(d); }
+}
+function arenaList(d) { const l = []; d.cards.forEach(e => { const c = S.cards[e.id]; if (c && arenaNo(c)) l.push({ c, e }); }); return l; }
+function renderArenaBox(d) {
+  const el = $('arenaBox'); if (!el) return;
+  const l = arenaList(d), tot = arenaCards(d).length, known = arenaCards(d).filter(c => ARENA[arenaKey(c)]).length;
+  const nCopies = l.reduce((a, x) => a + x.e.qty, 0);
+  let h = '<details id="arenaDet" ' + (S.arenaOpen ? 'open' : '') + '><summary>MTG Arena <span class="msg">— ' + (arenaBusy ? 'controllo in corso… (' + known + '/' + tot + ')' : known < tot ? 'da controllare' : l.length ? l.length + ' carte non ci sono su Arena' : 'tutte le carte sono su Arena') + '</span></summary>';
+  if (arenaErr) h += '<div class="msg">' + esc(arenaErr) + '</div>';
+  if (l.length) h += '<div class="msg">Mancano su Arena (' + nCopies + ' copie in totale):</div><ul style="margin:4px 0 8px 18px">' + l.map(x => '<li>' + x.e.qty + ' × ' + esc(nameOf(x.c)) + ' <span class="msg">(' + esc(Deck.SECTIONS[x.e.section] || x.e.section) + ')</span></li>').join('') + '</ul><button class="secondary" id="arenaCopy">Copia la lista</button> ';
+  h += '<button class="secondary" id="arenaRe">Ricontrolla</button><div class="msg">Dati di Scryfall (carte con una stampa su Arena). Le carte con versione Alchemy "A-" o stampate solo su carta risultano non disponibili.</div></details>';
+  el.innerHTML = h;
+  const det = $('arenaDet'); if (det) det.ontoggle = () => { S.arenaOpen = det.open; };
+  if ($('arenaRe')) $('arenaRe').onclick = () => { const dd = deck(); if (dd) arenaRefresh(dd, true); };
+  if ($('arenaCopy')) $('arenaCopy').onclick = () => copyText(l.map(x => x.e.qty + ' ' + x.c.name).join('\n'), 'Lista copiata');
+}
 function render() {
   const vid = viewId(), inEdit = !!vid && S.decks.some(x => x.id === vid);
   if (inEdit) S.cur = vid;
@@ -182,6 +219,7 @@ function render() {
   renderSections(d);
   renderTargetSelect(d);
   renderResults();
+  renderArenaBox(d); arenaRefresh(d);
 }
 
 function renderDeckBar() {
@@ -237,11 +275,12 @@ function missingText(d) {
 function tileHtml(d, e, c) {
   const own = ownedQty(c), basic = Deck.isBasic(c);
   const badge = Object.keys(S.owned).length && !basic ? `<span class="own ${own >= e.qty ? 'y' : own ? 'p' : 'n'}">${own >= e.qty ? '\u2713' : own ? own + '/' + e.qty : '\u2717'}</span>` : '';
+  const ar = arenaNo(c) ? '<span class="noarena" title="Non disponibile su MTG Arena">No Arena</span>' : '';
   const qty = `<span class="qctl"><button data-act="dec" data-id="${esc(e.id)}" data-sec="${e.section}">&minus;</button><b>${e.qty}</b><button data-act="inc" data-id="${esc(e.id)}" data-sec="${e.section}">+</button></span>`;
   if (S.view === 'list') {
-    return `<div class="lrow"><span class="lq">${qty}</span><a class="lname" data-act="open" data-id="${esc(e.id)}" data-sec="${e.section}">${esc(nameOf(c))}</a><span class="lmana">${manaHtml(c.mana)}</span>${badge}</div>`;
+    return `<div class="lrow"><span class="lq">${qty}</span><a class="lname" data-act="open" data-id="${esc(e.id)}" data-sec="${e.section}">${esc(nameOf(c))}</a><span class="lmana">${manaHtml(c.mana)}</span>${ar}${badge}</div>`;
   }
-  return `<div class="tile"><a data-act="open" data-id="${esc(e.id)}" data-sec="${e.section}">${c.img ? `<img loading="lazy" src="${esc(c.img)}" alt="${esc(nameOf(c))}">` : `<div class="noimg">${esc(nameOf(c))}</div>`}</a>${badge}${qty}</div>`;
+  return `<div class="tile"><a data-act="open" data-id="${esc(e.id)}" data-sec="${e.section}">${c.img ? `<img loading="lazy" src="${esc(c.img)}" alt="${esc(nameOf(c))}">` : `<div class="noimg">${esc(nameOf(c))}</div>`}</a>${badge}${ar}${qty}</div>`;
 }
 
 function renderSections(d) {

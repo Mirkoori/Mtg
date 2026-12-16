@@ -88,6 +88,8 @@
   .qctl { display:inline-flex; align-items:center; gap:6px; margin-top:3px; }
   .qctl button { padding:0; width:26px; height:26px; line-height:1; font-size:16px; border-radius:50%; background:var(--bg); color:var(--ink); border:1px solid var(--line); }
   .own { position:absolute; top:3px; left:3px; font-size:11px; font-weight:700; border-radius:10px; padding:0 6px; background:#fff; border:1px solid var(--line); }
+  .noarena { position:absolute; top:3px; right:3px; font-size:10px; font-weight:700; border-radius:10px; padding:0 6px; background:#3a1010; color:#ffb4a8; border:1px solid #8a3a30; }
+  .lrow .noarena { position:static; margin-right:4px; }
   .own.y { color:var(--ok); } .own.p { color:var(--warn); } .own.n { color:var(--bad); }
   .list { padding:0 12px 10px; } .lrow { display:flex; align-items:center; gap:8px; padding:5px 0; border-top:1px solid var(--line); }
   .lname { flex:1; } .lmana { white-space:nowrap; } .lq .qctl { margin:0; }
@@ -218,6 +220,7 @@
 
   <div id="deckArea" hidden>
     <section id="summary"></section>
+    <section id="arenaBox"></section>
     <section id="stratBox"></section>
     <div id="sections"></div>
   </div>
@@ -233,7 +236,7 @@
 <script src="deckcore.js?v=12"></script>
 <script src="strategy.js?v=3"></script>
 <script src="scry.js?v=10"></script>
-<script src="mazzi.js?v=40"></script>
+<script src="mazzi.js?v=41"></script>
 <script src="autodeck.js?v=5"></script>
 <script src="wizard.js?v=2"></script>
 </body>
