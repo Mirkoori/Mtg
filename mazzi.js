@@ -812,24 +812,26 @@ $('btnExport').onclick = () => {
   const ta = $('exTxt'); ta.onfocus = () => ta.select();
   // Arena non accetta carte esistenti solo in cartaceo: le riconosco e le tolgo dalla lista.
   // Finche' il controllo non finisce i pulsanti restano spenti, cosi' non si copia una lista incompleta.
-  const auto = new Set(); let manual = []; try { manual = JSON.parse(store.get('mtg_arena_skip')) || []; } catch (e) { manual = []; }
+  const auto = new Set(); let manual = [], busy = false; // le carte tolte a mano valgono solo per questa esportazione
   const norm1 = x => String(x || '').trim().toLowerCase();
   const recompute = () => {
-    const skip = new Set(auto);
+    const ex = $('exAuto'), skip = new Set(ex && ex.checked ? auto : []);
     (d.cards || []).forEach(e => { const c = S.cards[e.id]; if (c && (manual.indexOf(norm1(c.name)) >= 0 || manual.indexOf(norm1(c.name_it)) >= 0)) skip.add(e.id); });
     txt = Deck.exportText(d, S.cards, skip); const ta2 = $('exTxt'); if (ta2) ta2.value = txt;
-    const names = [...skip].map(id => S.cards[id].name_it || S.cards[id].name), note = $('exNote');
-    if (note) note.innerHTML = names.length ? 'Tolte dalla lista perch\u00e9 Arena non le conosce: <b>' + names.map(esc).join(', ') + '</b>. Il mazzo su Arena avr\u00e0 meno carte.' : '';
+    const nm = ids => [...ids].map(id => S.cards[id].name_it || S.cards[id].name), note = $('exNote'), gone = nm(skip), aut = nm(auto);
+    if (note) note.innerHTML = (gone.length ? 'Tolte dalla lista: <b>' + gone.map(esc).join(', ') + '</b>. Il mazzo su Arena avr\u00e0 meno carte.' : '') + (!(ex && ex.checked) && aut.length ? (gone.length ? '<br>' : '') + 'Arena non conosce: <b>' + aut.map(esc).join(', ') + '</b>. Per ora sono nella lista: spunta \u00abTogli le carte che non esistono su Arena\u00bb se vuoi toglierle.' : '');
   };
-  const setBusy = b => { ['exCopy', 'exFile', 'exShare'].forEach(id => { const x = $(id); if (x) x.disabled = b; }); const st = $('exChk'); if (st) st.textContent = b ? 'Controllo quali carte esistono su Arena\u2026' : ''; };
+  const applyBtns = () => { const ex = $('exAuto'); ['exCopy', 'exFile', 'exShare'].forEach(id => { const x = $(id); if (x) x.disabled = busy && !!(ex && ex.checked); }); };
+  const setBusy = b => { busy = b; applyBtns(); const st = $('exChk'); if (st) st.textContent = b ? 'Controllo quali carte esistono su Arena\u2026' : ''; };
   $('exTxt').insertAdjacentHTML('beforebegin', '<div class="msg" id="exChk"></div><div class="msg" id="exNote" style="color:var(--warn);margin-top:2px"></div>');
-  $('exTxt').insertAdjacentHTML('afterend', '<div class="row" style="margin-top:6px"><input id="exSkipN" type="text" placeholder="Arena rifiuta una carta? Scrivi il nome qui" style="flex:1 1 220px" autocomplete="off"><button id="exSkipB" class="secondary">Togli dalla lista</button></div>');
+  $('exTxt').insertAdjacentHTML('afterend', '<label class="msg" style="display:block;margin-top:6px"><input type="checkbox" id="exAuto"> Togli le carte che non esistono su Arena</label><div class="row" style="margin-top:6px"><input id="exSkipN" type="text" placeholder="Arena rifiuta una carta? Scrivi il nome qui" style="flex:1 1 220px" autocomplete="off"><button id="exSkipB" class="secondary">Togli dalla lista</button></div>');
   $('exSkipB').onclick = () => {
     const n = norm1($('exSkipN').value); if (!n) return;
     if (!(d.cards || []).some(e => { const c = S.cards[e.id]; return c && (norm1(c.name) === n || norm1(c.name_it) === n); })) return toast('Nel mazzo non c\'\u00e8 una carta con questo nome');
-    if (manual.indexOf(n) < 0) manual.push(n); store.set('mtg_arena_skip', JSON.stringify(manual)); $('exSkipN').value = ''; recompute(); toast('Carta tolta');
+    if (manual.indexOf(n) < 0) manual.push(n); $('exSkipN').value = ''; recompute(); toast('Carta tolta');
   };
   $('exCopy').onclick = () => copyText(txt, 'Lista copiata');
+  $('exAuto').onchange = () => { recompute(); applyBtns(); };
   setBusy(true); recompute();
   (async () => {
     try {
@@ -840,7 +842,7 @@ $('btnExport').onclick = () => {
       for (const e of miss) { const r = await scry('/cards/search?q=' + encodeURIComponent('!"' + S.cards[e.id].name.replace(/"/g, '') + '" game:arena')); if (!(r.data && r.data.length)) auto.add(e.id); }
       recompute();
     } catch (e) { const c = $('exChk'); if (c) c.textContent = 'Non sono riuscito a controllare le carte su Arena (connessione?). Se Arena ne rifiuta qualcuna, toglila qui sotto.'; }
-    if ($('exCopy')) { const c = $('exChk'), m = c && c.textContent.indexOf('Non sono') === 0; ['exCopy', 'exFile', 'exShare'].forEach(id => { const x = $(id); if (x) x.disabled = false; }); if (c && !m) c.textContent = ''; }
+    if ($('exCopy')) { const c = $('exChk'), m = c && c.textContent.indexOf('Non sono') === 0; busy = false; applyBtns(); if (c && !m) c.textContent = ''; }
   })();
   $('exFile').onclick = () => { const C = window.Capacitor; if (C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.Share) { C.Plugins.Share.share({ title: d.name || 'Mazzo', text: txt, dialogTitle: 'Condividi mazzo' }).catch(() => {}); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' })); a.download = (d.name || 'mazzo').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') + '.txt'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
   if ($('exShare')) $('exShare').onclick = () => { navigator.share({ title: d.name, text: txt }).catch(() => {}); };
